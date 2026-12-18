@@ -1,0 +1,262 @@
+/* Storybook HUD: cream cards, ink text, rounded type. Big and readable on an iPad. */
+:root {
+  --tt-cream: #fbf3e2;
+  --tt-ink: #3a2a1c;
+  --tt-gold: #f6c453;
+  --tt-shadow: 0 4px 14px rgb(58 42 28 / 0.25);
+  --tt-font: ui-rounded, 'SF Pro Rounded', 'Nunito', system-ui, sans-serif;
+}
+
+.tt-hud {
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  z-index: 12;
+  font-family: var(--tt-font);
+  color: var(--tt-ink);
+}
+
+/* ── star counter ── */
+.tt-stars {
+  position: absolute;
+  top: max(14px, env(safe-area-inset-top));
+  right: max(16px, env(safe-area-inset-right));
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 16px 6px 10px;
+  border-radius: 999px;
+  background: var(--tt-cream);
+  box-shadow: var(--tt-shadow);
+  font-size: 26px;
+  font-weight: 800;
+}
+.tt-stars .tt-star-icon {
+  font-size: 30px;
+  line-height: 1;
+  filter: drop-shadow(0 0 6px rgb(255 214 90 / 0.8));
+}
+.tt-stars.bump {
+  animation: tt-bump 0.45s cubic-bezier(0.3, 1.8, 0.5, 1);
+}
+.tt-debug .tt-stars {
+  right: 260px;
+}
+
+/* ── objective card ── */
+.tt-goal {
+  position: absolute;
+  top: max(14px, env(safe-area-inset-top));
+  left: max(16px, env(safe-area-inset-left));
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  max-width: min(46vw, 420px);
+  padding: 8px 16px 8px 10px;
+  border-radius: 18px;
+  background: var(--tt-cream);
+  box-shadow: var(--tt-shadow);
+  font-size: 20px;
+  font-weight: 700;
+  line-height: 1.2;
+  transition:
+    opacity 0.3s,
+    transform 0.3s;
+}
+.tt-goal[hidden] {
+  display: flex;
+  opacity: 0;
+  transform: translateY(-12px);
+}
+.tt-goal .tt-goal-icon {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 42px;
+  height: 42px;
+  border-radius: 50%;
+  background: #f3e3c0;
+  font-size: 26px;
+}
+.tt-goal.new {
+  animation: tt-bump 0.5s cubic-bezier(0.3, 1.8, 0.5, 1);
+}
+
+/* ── banner (quest complete, decoration unlocked) ── */
+.tt-banner {
+  position: absolute;
+  top: 18%;
+  left: 50%;
+  transform: translate(-50%, 0) scale(0.6);
+  padding: 14px 30px;
+  border-radius: 24px;
+  background: var(--tt-cream);
+  box-shadow: var(--tt-shadow);
+  font-size: 30px;
+  font-weight: 800;
+  text-align: center;
+  white-space: nowrap;
+  opacity: 0;
+  transition:
+    opacity 0.25s,
+    transform 0.35s cubic-bezier(0.3, 1.6, 0.5, 1);
+}
+.tt-banner small {
+  display: block;
+  font-size: 18px;
+  font-weight: 700;
+  opacity: 0.75;
+}
+.tt-banner.show {
+  opacity: 1;
+  transform: translate(-50%, 0) scale(1);
+}
+
+/* ── world-anchored markers: interact prompt, quest "!" ── */
+.tt-marker {
+  position: absolute;
+  left: 0;
+  top: 0;
+  will-change: transform;
+}
+.tt-marker > div {
+  transform: translate(-50%, -100%);
+}
+.tt-prompt > div {
+  display: grid;
+  place-items: center;
+  width: 70px;
+  height: 70px;
+  border-radius: 50%;
+  background: var(--tt-cream);
+  border: 3px solid var(--tt-gold);
+  box-shadow: var(--tt-shadow);
+  font-size: 38px;
+  animation: tt-float 1.4s ease-in-out infinite;
+}
+.tt-prompt .tt-key {
+  position: absolute;
+  right: -8px;
+  bottom: -6px;
+  min-width: 22px;
+  padding: 1px 5px;
+  border-radius: 7px;
+  background: var(--tt-ink);
+  color: var(--tt-cream);
+  font-size: 13px;
+  font-weight: 800;
+  text-align: center;
+}
+.tt-offer > div {
+  display: grid;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  border-radius: 50%;
+  background: var(--tt-gold);
+  color: var(--tt-ink);
+  box-shadow: 0 0 18px rgb(255 214 90 / 0.9);
+  font-size: 28px;
+  font-weight: 900;
+  animation: tt-float 1.1s ease-in-out infinite;
+}
+
+/* Her thought bubble ("🏮?" in the dark). */
+.tt-thought > div {
+  padding: 8px 14px;
+  border-radius: 22px;
+  background: var(--tt-cream);
+  box-shadow: var(--tt-shadow);
+  font-size: 30px;
+  animation:
+    tt-bump 0.5s cubic-bezier(0.3, 1.8, 0.5, 1),
+    tt-float 1.4s ease-in-out infinite;
+}
+
+/* ── darkness (dark zones) ── */
+.tt-dark {
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  /* Above the world, under the touch buttons (10) and HUD (12). */
+  z-index: 9;
+  opacity: 0;
+}
+
+/* ── saved indicator ── */
+.tt-saved {
+  position: absolute;
+  left: max(16px, env(safe-area-inset-left));
+  bottom: max(16px, env(safe-area-inset-bottom));
+  font-size: 22px;
+  opacity: 0;
+  transition: opacity 0.4s;
+}
+.tt-saved.show {
+  opacity: 0.8;
+  animation: tt-spin 1s ease-in-out;
+}
+
+/* ── touch buttons react to what she can do ── */
+/* Interact with nothing to do: faded, so she doesn't tap it for nothing. */
+.tc-btn.tc-interact:not(.tt-ready):not(.tt-carry) {
+  opacity: 0.4;
+}
+.tc-btn.tt-ready {
+  animation: tt-glow 1.2s ease-in-out infinite;
+}
+.tc-btn.tt-hint {
+  animation:
+    tt-glow 0.9s ease-in-out infinite,
+    tt-wiggle 0.9s ease-in-out infinite;
+}
+
+@keyframes tt-bump {
+  0% {
+    transform: scale(1);
+  }
+  40% {
+    transform: scale(1.25);
+  }
+  100% {
+    transform: scale(1);
+  }
+}
+@keyframes tt-float {
+  0%,
+  100% {
+    translate: 0 0;
+  }
+  50% {
+    translate: 0 -6px;
+  }
+}
+@keyframes tt-glow {
+  0%,
+  100% {
+    box-shadow: 0 0 0 0 rgb(255 214 90 / 0.9);
+  }
+  50% {
+    box-shadow: 0 0 0 10px rgb(255 214 90 / 0);
+  }
+}
+@keyframes tt-wiggle {
+  0%,
+  100% {
+    rotate: 0deg;
+  }
+  25% {
+    rotate: -10deg;
+  }
+  75% {
+    rotate: 10deg;
+  }
+}
+@keyframes tt-spin {
+  from {
+    rotate: -20deg;
+  }
+  to {
+    rotate: 0deg;
+  }
+}

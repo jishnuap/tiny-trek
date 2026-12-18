@@ -274,8 +274,8 @@ export const PATH_POINTS: readonly [number, number][] = [
   [-9, 90],
 ];
 
-/** Placeholder for Mr. Snail resting beside the path near the stream. */
-export const SNAIL_SPOT = { x: -30, z: 80 } as const;
+/** Mr. Snail rests beside the pebble path, a short walk from the root hollow. */
+export const SNAIL_SPOT = { x: -64, z: -16, facing: -2.2 } as const;
 
 // ───────────────────────────── twinkle stream ─────────────────────────────
 

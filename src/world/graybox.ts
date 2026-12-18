@@ -21,7 +21,6 @@ import {
   RIDGE,
   RAMPS,
   ROOT_HOLLOW,
-  SNAIL_SPOT,
   SPOOLS,
   STAIRS,
   TREE,
@@ -373,14 +372,6 @@ function buildPebblePath(b: StaticBuilder): void {
   b.box([x, g + height / 2, z + width / 2 + 0.6], [depth, height + 1, 1.2], wall);
   b.box([x - depth / 2 - 0.6, g + height / 2, z], [1.2, height + 1, width + 2.4], wall);
   b.box([x, g + height + 0.9, z], [depth + 2.4, 1.8, width + 2.4], { color: palette.bark });
-
-  // Mr. Snail placeholder: shell + body.
-  const sg = heightAt(SNAIL_SPOT.x, SNAIL_SPOT.z);
-  b.sphere([SNAIL_SPOT.x, sg + 2.2, SNAIL_SPOT.z], 2.2, { color: '#a86a3c' });
-  b.sphere([SNAIL_SPOT.x + 2.2, sg + 0.8, SNAIL_SPOT.z + 0.4], 1, {
-    color: '#e3c9a0',
-    scaleY: 0.8,
-  });
 }
 
 // ───────────────────────────── twinkle stream ─────────────────────────────

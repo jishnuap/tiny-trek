@@ -1,3 +1,6 @@
+.tt-modal .tc-btn {
+  visibility: hidden;
+}
 .tc {
   position: fixed;
   inset: 0;

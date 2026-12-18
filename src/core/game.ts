@@ -18,6 +18,8 @@ import {
   type ShotName,
 } from '../render/shots';
 import { TextureLibrary } from '../render/textures';
+import { Gameplay } from '../systems/gameplay';
+import { showTitle } from '../ui/title';
 import { mountTouchControls, shouldShowTouchControls } from '../ui/touchControls';
 import { createStreamArt } from '../world/areas/stream';
 import { createCarpet, createTallGrass, grassUniforms } from '../world/grass';
@@ -28,6 +30,7 @@ import { createWater, waterUniforms } from '../world/water';
 import { Debug, isDebug } from './debug';
 import { Input, type InputFrame } from './input';
 import { Physics } from './physics';
+import { playtestHelpers } from './playtest';
 import { currentDevice, pickQuality } from './quality';
 
 const FIXED_DT = 1 / 60;
@@ -76,7 +79,8 @@ export async function startGame(canvas: HTMLCanvasElement): Promise<void> {
   physics.step(FIXED_DT); // build the query structures before the first move
 
   const input = new Input(canvas);
-  if (shouldShowTouchControls()) mountTouchControls(input);
+  const touch = shouldShowTouchControls();
+  if (touch) mountTouchControls(input);
 
   const player = new Player(physics);
   scene.add(player.avatar.root);
@@ -95,6 +99,24 @@ export async function startGame(canvas: HTMLCanvasElement): Promise<void> {
   };
   respawn.onRespawn = () => follow.snap(player.position, player.facingAngle);
 
+  const gameplay = new Gameplay({
+    scene,
+    physics,
+    player,
+    camera: () => activeCamera,
+    place(x, y, z, facing) {
+      player.teleport(x, y, z, facing);
+      follow.snap(player.position, facing);
+      respawn.reset();
+    },
+    newGamePosition() {
+      const a = AREAS.find((x) => x.id === 'treehouse')!;
+      return { x: a.x, y: spawnHeight(a), z: a.z, facing: spawnFacing(a) };
+    },
+    touch,
+    debug: isDebug(),
+  });
+
   const setShot = (name: ShotName | null) => {
     shot.set(name, window.innerWidth / window.innerHeight);
     activeCamera = name ? shot.camera : follow.camera;
@@ -109,6 +131,17 @@ export async function startGame(canvas: HTMLCanvasElement): Promise<void> {
     setShot(urlShot);
   } else {
     teleport('treehouse');
+    if (new URLSearchParams(location.search).has('notitle')) {
+      gameplay.begin(gameplay.hasSave ? 'continue' : 'new');
+    } else {
+      const save = gameplay.slot.load();
+      // A pretty view of the stream behind the title card.
+      setShot('overview');
+      void showTitle({ hasSave: save !== null, stars: save?.stars.length }).then((c) => {
+        setShot(null);
+        gameplay.begin(c.mode);
+      });
+    }
   }
 
   const debug = isDebug()
@@ -137,6 +170,9 @@ export async function startGame(canvas: HTMLCanvasElement): Promise<void> {
     shafts.update(activeCamera);
     if (shot.active) focus.set(...SHOTS[shot.active].target);
     else focus.copy(player.renderPosition);
+    // Grass between the camera and her gets out of the way (not in look-dev shots).
+    if (shot.active) grassUniforms.uFocus.value.set(1e5, 1e5);
+    else grassUniforms.uFocus.value.set(focus.x, focus.z);
     lighting.follow(focus);
     renderer.info.reset();
     post.render(dt);
@@ -180,6 +216,8 @@ export async function startGame(canvas: HTMLCanvasElement): Promise<void> {
       renderer,
       post,
       lighting,
+      gameplay,
+      input,
     };
   }
 
@@ -200,24 +238,23 @@ export async function startGame(canvas: HTMLCanvasElement): Promise<void> {
   const pending = { jumpPressed: false, interactPressed: false, lanternPressed: false };
   const none = { jumpPressed: false, interactPressed: false, lanternPressed: false };
 
-  renderer.setAnimationLoop((now: number) => {
-    const dt = Math.min(0.1, (now - last) / 1000);
+  const tick = (now: number) => {
+    // Clamped both ways: a frame timestamp can be older than the last one (debug stepping).
+    const dt = THREE.MathUtils.clamp((now - last) / 1000, 0, 0.1);
     last = now;
     acc += dt;
     time += dt;
 
     const frame: InputFrame = input.frame();
-    pending.jumpPressed ||= frame.jumpPressed;
-    pending.interactPressed ||= frame.interactPressed;
-    pending.lanternPressed ||= frame.lanternPressed;
+    // Title screen and conversations hold her still; the camera can still look around.
+    const play: InputFrame = gameplay.blocksInput ? stillFrame(frame) : frame;
+    pending.jumpPressed ||= play.jumpPressed;
+    pending.interactPressed ||= play.interactPressed;
+    pending.lanternPressed ||= play.lanternPressed;
 
     let steps = 0;
     while (acc >= FIXED_DT && steps < MAX_STEPS) {
-      player.fixedUpdate(
-        FIXED_DT,
-        { ...frame, ...(steps === 0 ? pending : none) },
-        follow.stickYaw,
-      );
+      player.fixedUpdate(FIXED_DT, { ...play, ...(steps === 0 ? pending : none) }, follow.stickYaw);
       respawn.fixedUpdate(FIXED_DT);
       physics.step(FIXED_DT);
       acc -= FIXED_DT;
@@ -229,8 +266,40 @@ export async function startGame(canvas: HTMLCanvasElement): Promise<void> {
     player.renderUpdate(acc / FIXED_DT, dt);
     follow.update(dt, player.renderPosition, player.velocity, frame, physics, player.collider);
     respawn.update(dt);
+    gameplay.update(dt, time, frame);
 
     renderFrame(dt);
     debug?.update(now, dt);
-  });
+  };
+  renderer.setAnimationLoop(tick);
+
+  if (debug) {
+    /** Runs the game for `seconds` of game time right now, at 60 fps (works in a hidden tab). */
+    (window as unknown as { tinyTrek: Record<string, unknown> }).tinyTrek.run = (
+      seconds: number,
+    ) => {
+      const frames = Math.round(seconds * 60);
+      for (let i = 0; i < frames; i++) tick(last + 1000 / 60);
+      last = performance.now();
+    };
+    const handle = (window as unknown as { tinyTrek: Record<string, unknown> }).tinyTrek;
+    handle.pt = playtestHelpers({
+      run: handle.run as (s: number) => void,
+      player,
+      follow,
+      gameplay,
+    });
+  }
+}
+
+function stillFrame(f: InputFrame): InputFrame {
+  return {
+    ...f,
+    moveX: 0,
+    moveY: 0,
+    jumpPressed: false,
+    jumpHeld: false,
+    interactPressed: false,
+    lanternPressed: false,
+  };
 }

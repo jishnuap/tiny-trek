@@ -17,19 +17,40 @@ import {
   MUSHROOM_HILL,
   PLATEAU,
   PORCH,
+  ROOT_HOLLOW,
+  SNAIL_SPOT,
   STAIRS,
   streamDistance,
   streamWidthAt,
   TREE,
   WORLD,
 } from './layout';
+import { STARS, TRAILS } from '../content/world';
 import { groundMask, pathDistance } from './terrain';
 
 export const grassUniforms = {
   uTime: { value: 0 },
   uWind: { value: 1 },
   uCenter: { value: new THREE.Vector2() },
+  /** What the camera looks at (her feet), xz: blades between camera and it shrink away. */
+  uFocus: { value: new THREE.Vector2(1e5, 1e5) },
 };
+
+/** GLSL: 0 for a blade on the camera→focus line (or right at the camera), 1 elsewhere. */
+const clearViewChunk = /* glsl */ `
+  float tt_clearView(vec2 p) {
+    vec2 c = cameraPosition.xz;
+    vec2 d = uFocus - c;
+    float len2 = max(dot(d, d), 1e-4);
+    float t = clamp(dot(p - c, d) / len2, 0.0, 1.0);
+    float off = length(p - (c + d * t));
+    // Only the part of the line before her (t < ~0.9), widest near the camera.
+    float lane = smoothstep(0.6, 1.6, off / mix(1.0, 0.5, t));
+    float before = smoothstep(0.95, 0.8, t);
+    float nearCam = smoothstep(1.0, 3.0, length(p - c));
+    return min(nearCam, max(lane, 1.0 - before));
+  }
+`;
 
 const windChunk = /* glsl */ `
   vec3 ip = vec3(0.0);
@@ -49,6 +70,7 @@ function patchTall(mat: THREE.Material, withLight: boolean) {
     shader.uniforms.uTime = grassUniforms.uTime;
     shader.uniforms.uWind = grassUniforms.uWind;
     shader.uniforms.uSunDir = { value: SUN_DIRECTION };
+    shader.uniforms.uFocus = grassUniforms.uFocus;
     shader.uniforms.uGlow = { value: new THREE.Color(palette.grassTip) };
     shader.vertexShader = shader.vertexShader
       .replace(
@@ -57,14 +79,23 @@ function patchTall(mat: THREE.Material, withLight: boolean) {
         uniform float uTime;
         uniform float uWind;
         uniform vec3 uSunDir;
+        uniform vec2 uFocus;
         varying float vBack;
-        varying float vH;`,
+        varying float vH;
+        ${clearViewChunk}`,
       )
       .replace(
         '#include <begin_vertex>',
         `#include <begin_vertex>
         ${windChunk}
-        vH = position.y;`,
+        vH = position.y;
+        #ifdef USE_INSTANCING
+        {
+          // Blades right in front of the camera shrink away so they never hide her.
+          vec3 base = (modelMatrix * instanceMatrix * vec4(0.0, 0.0, 0.0, 1.0)).xyz;
+          transformed *= max(0.02, tt_clearView(base.xz));
+        }
+        #endif`,
       )
       .replace(
         '#include <worldpos_vertex>',
@@ -150,9 +181,29 @@ function tallBladeGeometry(): THREE.BufferGeometry {
   return g;
 }
 
+function polylineDistance(x: number, z: number, pts: readonly [number, number][]): number {
+  let best = Infinity;
+  for (let i = 0; i < pts.length - 1; i++) {
+    const [ax, az] = pts[i];
+    const [bx, bz] = pts[i + 1];
+    const dx = bx - ax;
+    const dz = bz - az;
+    const t = Math.max(0, Math.min(1, ((x - ax) * dx + (z - az) * dz) / (dx * dx + dz * dz)));
+    best = Math.min(best, Math.hypot(x - ax - dx * t, z - az - dz * t));
+  }
+  return best;
+}
+
 function blockedTall(x: number, z: number): boolean {
   if (streamDistance(x, z) < WORLD.channelOuter * streamWidthAt(z) + 0.5) return true;
   if (pathDistance(x, z) < 4) return true;
+  // Root hollow and the clearing in front of it; Mr. Snail's spot; stars and footprint trails.
+  const H = ROOT_HOLLOW;
+  if (x > H.x - H.depth / 2 - 2 && x < H.x + H.depth / 2 + 7 && Math.abs(z - H.z) < H.width / 2 + 3)
+    return true;
+  if (Math.hypot(x - SNAIL_SPOT.x - 3, z - SNAIL_SPOT.z) < 10) return true;
+  if (STARS.some((st) => Math.hypot(x - st.x, z - st.z) < 2.5)) return true;
+  if (TRAILS.some((t) => polylineDistance(x, z, t.points) < 3)) return true;
   if (Math.hypot(x - TREE.x, z - TREE.z) < TREE.radius + 2) return true;
   if (x > PORCH.xMin - 6 && x < PORCH.xMax + 6 && z > PORCH.zMin - 4 && z < PORCH.zMax + 16)
     return true;
@@ -260,6 +311,8 @@ const MAP_SIZE = (HALF + 40) * 2;
 const MAP_RES = 1;
 
 /** Height (R) and grass density (G) baked on a 1 u grid. */
+const smooth01 = (v: number, e0: number, e1: number) => THREE.MathUtils.smoothstep(v, e0, e1);
+
 function bakeGroundTexture(): THREE.DataTexture {
   const n = Math.round(MAP_SIZE / MAP_RES) + 1;
   const data = new Uint16Array(n * n * 4);
@@ -290,6 +343,12 @@ function bakeGroundTexture(): THREE.DataTexture {
         z < PORCH.zMax + STAIRS.count * STAIRS.run + 2
       )
         d = 0;
+      // Bare soil inside the root hollow; a clearing around Mr. Snail.
+      const H = ROOT_HOLLOW;
+      if (Math.abs(x - H.x) < H.depth / 2 + 0.5 && Math.abs(z - H.z) < H.width / 2 + 0.5) d = 0;
+      d *= smooth01(Math.hypot(x - SNAIL_SPOT.x - 3, z - SNAIL_SPOT.z + 1), 8, 14);
+      // Short, sparse moss along footprint trails so the prints show.
+      for (const t of TRAILS) d *= 0.25 + 0.75 * smooth01(polylineDistance(x, z, t.points), 0.8, 2);
       // Patchy coverage.
       d *= 0.55 + 0.6 * valueNoise3(x * 0.08, 0, z * 0.08, 7);
       const o = (j * n + i) * 4;
@@ -373,6 +432,7 @@ export function createCarpet(count: number, tile = 64): Carpet {
     uTime: grassUniforms.uTime,
     uWind: grassUniforms.uWind,
     uCenter: grassUniforms.uCenter,
+    uFocus: grassUniforms.uFocus,
     uTile: { value: tile },
     uGround: { value: ground },
     uMapMin: { value: MAP_MIN },
@@ -396,6 +456,8 @@ export function createCarpet(count: number, tile = 64): Carpet {
         uniform float uTime;
         uniform float uWind;
         uniform vec2 uCenter;
+        uniform vec2 uFocus;
+        ${clearViewChunk}
         uniform float uTile;
         uniform sampler2D uGround;
         uniform float uMapMin;
@@ -415,7 +477,7 @@ export function createCarpet(count: number, tile = 64): Carpet {
         float dist = length(wp - uCenter);
         float fade = smoothstep(uTile * 0.5, uTile * 0.5 - 10.0, dist);
         float present = step(aRand.x, g.g);
-        float s = present * fade * (0.55 + aRand.y * 0.9);
+        float s = present * fade * tt_clearView(wp) * (0.55 + aRand.y * 0.9);
         float a = aRand.z * 6.2832;
         float ca = cos(a);
         float sa = sin(a);

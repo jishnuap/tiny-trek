@@ -243,6 +243,11 @@ export class Player {
     );
   }
 
+  /** Turns her to face a point (e.g. whoever she's talking to). */
+  faceTowards(x: number, z: number): void {
+    this.facing = Math.atan2(x - this.position.x, z - this.position.z);
+  }
+
   get facingAngle(): number {
     return this.facing;
   }
