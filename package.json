@@ -1,0 +1,39 @@
+{
+  "name": "tiny-trek",
+  "version": "0.0.1",
+  "scripts": {
+    "dev": "vite --host",
+    "build": "tsc --noEmit && vite build",
+    "preview": "vite preview --host",
+    "test": "vitest run",
+    "lint": "eslint .",
+    "format": "prettier --write .",
+    "typecheck": "tsc --noEmit",
+    "assets:textures": "node assets-src/scripts/clean-textures.mjs",
+    "assets:ktx2": "node assets-src/scripts/encode-ktx2.mjs",
+    "assets:palette": "node assets-src/scripts/sample-palette.mjs",
+    "assets:basis": "mkdir -p public/basis && cp node_modules/three/examples/jsm/libs/basis/basis_transcoder.* public/basis/"
+  },
+  "private": true,
+  "type": "module",
+  "dependencies": {
+    "@dimforge/rapier3d-compat": "^0.21.0",
+    "postprocessing": "^6.39.6",
+    "three": "^0.187.0"
+  },
+  "devDependencies": {
+    "@eslint/js": "^10.0.1",
+    "@types/three": "^0.187.0",
+    "eslint": "^10.17.0",
+    "eslint-config-prettier": "^10.2.0",
+    "ktx2-encoder": "^0.6.0",
+    "lil-gui": "^0.21.0",
+    "prettier": "^3.10.3",
+    "sharp": "^0.35.6",
+    "stats-gl": "^4.2.3",
+    "typescript": "^6.0.3",
+    "typescript-eslint": "^8.76.0",
+    "vite": "^8.4.4",
+    "vitest": "^5.1.2"
+  }
+}
