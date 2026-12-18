@@ -19,6 +19,7 @@ import {
   spawnHeight,
   streamCenterX,
   streamDistance,
+  streamWidthAt,
   WORLD,
 } from '../src/world/layout';
 import { maxJumpDistance } from '../src/player/motion';
@@ -68,7 +69,7 @@ describe('stream', () => {
 
   it('keeps clover pads unable to reach the east bank', () => {
     for (const [x, z] of CLOVER_PADS) {
-      const eastWater = streamCenterX(z) + WORLD.channelInner + 2;
+      const eastWater = streamCenterX(z) + (WORLD.channelInner + 2) * streamWidthAt(z);
       expect(eastWater - x, `pad at ${z}`).toBeGreaterThan(maxJumpDistance(tuning));
     }
   });

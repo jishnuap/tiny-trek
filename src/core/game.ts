@@ -1,18 +1,30 @@
 /**
- * Game bootstrap and main loop (M1 graybox).
+ * Game bootstrap and main loop.
  * Physics and the player run at a fixed 60 Hz; rendering interpolates between steps.
  */
 import * as THREE from 'three';
 import { FollowCamera } from '../player/camera';
 import { Player } from '../player/player';
 import { Respawn } from '../player/respawn';
-import { palette } from '../render/palette';
+import { atmosphereUniforms, createMotes, createShafts } from '../render/atmosphere';
+import { createLighting } from '../render/lighting';
+import { createPost } from '../render/post';
+import {
+  SHOTS,
+  ShotCamera,
+  saveCanvas,
+  shotFromUrl,
+  withWireframe,
+  type ShotName,
+} from '../render/shots';
+import { TextureLibrary } from '../render/textures';
 import { mountTouchControls, shouldShowTouchControls } from '../ui/touchControls';
-import { createGrass } from '../world/grass';
+import { createStreamArt } from '../world/areas/stream';
+import { createCarpet, createTallGrass, grassUniforms } from '../world/grass';
 import { buildGraybox } from '../world/graybox';
 import { AREAS, spawnFacing, spawnHeight, type AreaId } from '../world/layout';
-import { createTerrain } from '../world/terrain';
-import { createWater } from '../world/water';
+import { createTerrain, terrainUniforms } from '../world/terrain';
+import { createWater, waterUniforms } from '../world/water';
 import { Debug, isDebug } from './debug';
 import { Input, type InputFrame } from './input';
 import { Physics } from './physics';
@@ -20,47 +32,47 @@ import { currentDevice, pickQuality } from './quality';
 
 const FIXED_DT = 1 / 60;
 const MAX_STEPS = 5;
-const SUN_OFFSET = new THREE.Vector3(-40, 45, 28);
 
 export async function startGame(canvas: HTMLCanvasElement): Promise<void> {
   const quality = pickQuality(currentDevice());
 
   const renderer = new THREE.WebGLRenderer({
     canvas,
-    antialias: true,
+    antialias: false,
+    stencil: false,
     powerPreference: 'high-performance',
   });
   renderer.setPixelRatio(Math.min(window.devicePixelRatio, quality.maxPixelRatio));
   renderer.outputColorSpace = THREE.SRGBColorSpace;
-  renderer.toneMapping = THREE.ACESFilmicToneMapping;
-  renderer.toneMappingExposure = 1.05;
   renderer.shadowMap.enabled = true;
   renderer.shadowMap.type = THREE.PCFShadowMap;
+  renderer.info.autoReset = false;
 
+  const textures = new TextureLibrary(renderer, quality.textureSize);
   const scene = new THREE.Scene();
-  scene.background = new THREE.Color(palette.skyTop);
-  scene.fog = new THREE.Fog(palette.hazeWarm, 70, 330);
-
-  scene.add(new THREE.HemisphereLight(palette.skyHorizon, palette.mossShade, 1.2));
-  const sun = new THREE.DirectionalLight(palette.sunWarm, 3);
-  sun.castShadow = true;
-  const shadowSize = quality.isTouch ? 1024 : 2048;
-  sun.shadow.mapSize.set(shadowSize, shadowSize);
-  const sc = sun.shadow.camera;
-  sc.left = sc.bottom = -28;
-  sc.right = sc.top = 28;
-  sc.near = 1;
-  sc.far = 160;
-  sun.shadow.bias = -0.0004;
-  sun.shadow.normalBias = 0.04;
-  scene.add(sun, sun.target);
+  const lighting = createLighting(scene, renderer, quality);
 
   const physics = await Physics.create();
-  scene.add(createTerrain(physics));
+  scene.add(createTerrain(physics, textures));
   scene.add(createWater());
   const graybox = buildGraybox(physics);
   scene.add(graybox.group);
-  scene.add(createGrass());
+  const stream = createStreamArt(textures);
+  scene.add(stream.group);
+  graybox.handles.onBridgeFixed(stream.setBridgeFixed);
+  scene.add(createTallGrass());
+  const carpet = createCarpet(quality.isTouch ? 14000 : 22000);
+  scene.add(carpet.mesh);
+  scene.add(createMotes(quality.isTouch ? 400 : 700));
+  const shafts = createShafts([
+    [-10, 0, 74, 5],
+    [0, 0, 66, 7],
+    [10, 0, 72, 4],
+    [-3, 0, 82, 3],
+    [18, 0, 62, 6],
+    [-20, 0, 64, 4.5],
+  ]);
+  scene.add(shafts.group);
   physics.step(FIXED_DT); // build the query structures before the first move
 
   const input = new Input(canvas);
@@ -70,6 +82,9 @@ export async function startGame(canvas: HTMLCanvasElement): Promise<void> {
   scene.add(player.avatar.root);
   const follow = new FollowCamera(window.innerWidth / window.innerHeight);
   const respawn = new Respawn(player, input, scene);
+  const shot = new ShotCamera();
+  const post = createPost(renderer, scene, follow.camera, quality);
+  let activeCamera: THREE.PerspectiveCamera = follow.camera;
 
   const teleport = (id: AreaId) => {
     const a = AREAS.find((x) => x.id === id)!;
@@ -79,7 +94,22 @@ export async function startGame(canvas: HTMLCanvasElement): Promise<void> {
     respawn.reset();
   };
   respawn.onRespawn = () => follow.snap(player.position, player.facingAngle);
-  teleport('treehouse');
+
+  const setShot = (name: ShotName | null) => {
+    shot.set(name, window.innerWidth / window.innerHeight);
+    activeCamera = name ? shot.camera : follow.camera;
+    post.setCamera(activeCamera);
+    input.enabled = !name;
+  };
+
+  const urlShot = shotFromUrl();
+  if (urlShot) {
+    graybox.handles.setBridgeFixed(true);
+    teleport('stream');
+    setShot(urlShot);
+  } else {
+    teleport('treehouse');
+  }
 
   const debug = isDebug()
     ? new Debug({
@@ -88,24 +118,77 @@ export async function startGame(canvas: HTMLCanvasElement): Promise<void> {
         graybox: graybox.handles,
         teleport,
         playerPosition: () => player.position,
+        lighting,
+        post,
       })
     : null;
 
+  const focus = new THREE.Vector3();
+  let time = 0;
+  const renderFrame = (dt: number) => {
+    terrainUniforms.uTime.value = time;
+    waterUniforms.uTime.value = time;
+    grassUniforms.uTime.value = time;
+    atmosphereUniforms.uTime.value = time;
+    stream.update(time);
+    carpet.update(activeCamera);
+    const c = grassUniforms.uCenter.value;
+    atmosphereUniforms.uCenter.value.set(c.x, 0, c.y);
+    shafts.update(activeCamera);
+    if (shot.active) focus.set(...SHOTS[shot.active].target);
+    else focus.copy(player.renderPosition);
+    lighting.follow(focus);
+    renderer.info.reset();
+    post.render(dt);
+  };
+
+  /** Renders the four critic views (plus the concept-match shot) to art/compare/<round>/. */
+  const capture = async (round: string) => {
+    const prev = shot.active;
+    const saved: string[] = [];
+    const views: [string, ShotName, boolean][] = [
+      ['1-overview', 'overview', false],
+      ['2-closeup', 'closeup', false],
+      ['3-low', 'low', false],
+      ['4-wireframe', 'overview', true],
+      ['0-stream', 'stream', false],
+    ];
+    for (const [file, name, wire] of views) {
+      setShot(name);
+      // Let a few frames settle (shadow follow, carpet recentre).
+      for (let i = 0; i < 3; i++) renderFrame(1 / 60);
+      if (wire) withWireframe(scene, () => renderer.render(scene, activeCamera));
+      else renderFrame(1 / 60);
+      saved.push(await saveCanvas(canvas, `${round}/${file}`));
+    }
+    setShot(prev);
+    return saved;
+  };
+
   if (debug) {
-    // Handle for console experiments and automated playtests.
+    // Handle for console experiments, automated playtests and look-dev captures.
     (window as unknown as { tinyTrek: object }).tinyTrek = {
       player,
       follow,
       physics,
       teleport,
       graybox,
+      scene,
+      setShot,
+      capture,
+      textures,
+      renderer,
+      post,
+      lighting,
     };
   }
 
   const resize = () => {
     renderer.setSize(window.innerWidth, window.innerHeight, false);
+    post.setSize(window.innerWidth, window.innerHeight);
     follow.camera.aspect = window.innerWidth / window.innerHeight;
     follow.camera.updateProjectionMatrix();
+    if (shot.active) setShot(shot.active);
   };
   window.addEventListener('resize', resize);
   resize();
@@ -121,6 +204,7 @@ export async function startGame(canvas: HTMLCanvasElement): Promise<void> {
     const dt = Math.min(0.1, (now - last) / 1000);
     last = now;
     acc += dt;
+    time += dt;
 
     const frame: InputFrame = input.frame();
     pending.jumpPressed ||= frame.jumpPressed;
@@ -146,10 +230,7 @@ export async function startGame(canvas: HTMLCanvasElement): Promise<void> {
     follow.update(dt, player.renderPosition, player.velocity, frame, physics, player.collider);
     respawn.update(dt);
 
-    sun.target.position.copy(player.renderPosition);
-    sun.position.copy(player.renderPosition).add(SUN_OFFSET);
-
-    renderer.render(scene, follow.camera);
+    renderFrame(dt);
     debug?.update(now, dt);
   });
 }

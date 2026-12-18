@@ -6,6 +6,8 @@ import GUI from 'lil-gui';
 import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { cameraTuning, type FollowCamera } from '../player/camera';
+import { lightingTuning, type Lighting } from '../render/lighting';
+import { postTuning, type Post } from '../render/post';
 import { abilities, tuning } from '../player/tuning';
 import type { GrayboxHandles } from '../world/graybox';
 import { AREAS, type AreaId } from '../world/layout';
@@ -16,6 +18,8 @@ export interface DebugHooks {
   graybox: GrayboxHandles;
   teleport(id: AreaId): void;
   playerPosition(): THREE.Vector3;
+  lighting: Lighting;
+  post: Post;
 }
 
 export function isDebug(): boolean {
@@ -73,6 +77,23 @@ export class Debug {
       .add(this.state, 'bridgeFixed')
       .name('bridge fixed')
       .onChange((v: boolean) => hooks.graybox.setBridgeFixed(v));
+
+    const look = g.addFolder('Look');
+    const relight = () => hooks.lighting.apply();
+    const repost = () => hooks.post.apply();
+    look.add(lightingTuning, 'sunIntensity', 0, 8, 0.05).onChange(relight);
+    look.add(lightingTuning, 'hemiIntensity', 0, 4, 0.05).onChange(relight);
+    look.add(lightingTuning, 'envIntensity', 0, 2, 0.05).onChange(relight);
+    look.add(lightingTuning, 'fogDensity', 0, 0.03, 0.0005).onChange(relight);
+    look.add(postTuning, 'bloomIntensity', 0, 3, 0.05).onChange(repost);
+    look.add(postTuning, 'bloomThreshold', 0, 2, 0.01).onChange(repost);
+    look.add(postTuning, 'tiltShift').onChange(repost);
+    look.add(postTuning, 'tiltFocusArea', 0, 1, 0.01).onChange(repost);
+    look.add(postTuning, 'tiltFeather', 0, 1, 0.01).onChange(repost);
+    look.add(postTuning, 'tiltOffset', -0.5, 0.5, 0.01).onChange(repost);
+    look.add(postTuning, 'vignette', 0, 1, 0.01).onChange(repost);
+    look.add(postTuning, 'saturation', -1, 1, 0.01).onChange(repost);
+    look.add(postTuning, 'contrast', -0.5, 0.5, 0.01).onChange(repost);
 
     const tp = g.addFolder('Teleport');
     AREAS.forEach((a, i) =>

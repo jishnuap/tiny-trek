@@ -9,7 +9,7 @@ import { heightAt, streamDistance, WORLD } from '../world/layout';
 import type { Player } from './player';
 
 const SAFE_SAMPLE_INTERVAL = 0.2;
-const SAFE_STREAM_DISTANCE = WORLD.channelOuter + 1.5;
+const SAFE_STREAM_DISTANCE = WORLD.channelOuter * WORLD.maxWidthScale + 1.5;
 const FADE_OUT = 0.35;
 const HOLD = 0.15;
 const FADE_IN = 0.35;

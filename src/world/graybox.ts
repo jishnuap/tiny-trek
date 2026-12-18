@@ -28,6 +28,7 @@ import {
   TUNNEL_POT,
   WORLD,
 } from './layout';
+import { getRockMaterial, rockGeometry } from './props/rocks';
 import { createPotGeometry, POT_PROFILE_RADIUS } from './pot';
 
 type Vec3 = [number, number, number];
@@ -200,6 +201,8 @@ export class StaticBuilder {
 export interface GrayboxHandles {
   setBridgeFixed(fixed: boolean): void;
   readonly bridgeFixed: boolean;
+  /** Calls back now and whenever the bridge is fixed or broken again. */
+  onBridgeFixed(listener: (fixed: boolean) => void): void;
 }
 
 export function buildGraybox(physics: Physics): { group: THREE.Group; handles: GrayboxHandles } {
@@ -348,14 +351,14 @@ function buildPebblePath(b: StaticBuilder): void {
       ]);
     }
   }
-  const geo = new THREE.CylinderGeometry(1, 1, 0.2, 9);
-  const inst = new THREE.InstancedMesh(geo, b.material(palette.stonePath), stones.length);
+  const geo = rockGeometry({ seed: 11, moss: 0.1, detail: 4, color: '#b9ad97' });
+  const inst = new THREE.InstancedMesh(geo, getRockMaterial(), stones.length);
   const m = new THREE.Matrix4();
   stones.forEach(([x, z, r], i) => {
     m.compose(
-      new THREE.Vector3(x, heightAt(x, z) + 0.02, z),
+      new THREE.Vector3(x, heightAt(x, z) - 0.02, z),
       new THREE.Quaternion().setFromEuler(new THREE.Euler(0, rand() * Math.PI, 0)),
-      new THREE.Vector3(r, 1, r * (0.8 + rand() * 0.3)),
+      new THREE.Vector3(r, 0.2, r * (0.75 + rand() * 0.3)),
     );
     inst.setMatrixAt(i, m);
   });
@@ -383,38 +386,26 @@ function buildPebblePath(b: StaticBuilder): void {
 // ───────────────────────────── twinkle stream ─────────────────────────────
 
 function buildStream(b: StaticBuilder, physics: Physics): GrayboxHandles {
+  // Visuals live in props/bridge.ts and areas/stream.ts; this builds the colliders only.
   const { cx, z, halfLength, width, deckTop, gapHalf } = BRIDGE;
-  const plankW = 0.9;
-  const pitch = 1.0;
-  const gapPlanks: THREE.Mesh[] = [];
-  let i = 0;
-  for (let x = cx - halfLength + pitch / 2; x < cx + halfLength; x += pitch, i++) {
-    const { mesh } = b.box([x, deckTop - 0.15, z], [plankW, 0.3, width], {
-      color: i % 3 === 0 ? palette.wood : palette.plankLit,
-      collider: false,
-    });
-    if (Math.abs(x - cx) < gapHalf) gapPlanks.push(mesh);
-  }
-  // Posts at the ends and either side of the gap, with rope rails.
-  for (const px of [cx - halfLength, cx - gapHalf - 0.3, cx + gapHalf + 0.3, cx + halfLength]) {
+  // Posts at both ends.
+  for (const px of [cx - halfLength + 0.1, cx + halfLength - 0.1]) {
     for (const s of [-1, 1]) {
       b.cylinder(
         px,
-        z + s * (width / 2 + 0.1),
+        z + s * (width / 2 + 0.15),
         WORLD.bedHeight,
         deckTop - WORLD.bedHeight + 1.4,
         0.22,
         {
-          color: palette.barkShade,
+          color: '#000',
+          visible: false,
+          castShadow: false,
         },
       );
     }
   }
   for (const s of [-1, 1]) {
-    b.box([cx, deckTop + 1.15, z + s * (width / 2 + 0.1)], [halfLength * 2, 0.08, 0.08], {
-      color: palette.fence,
-      collider: false,
-    });
     // Invisible side walls keep little explorers on the deck.
     b.box([cx, deckTop + 0.8, z + s * (width / 2 + 0.25)], [halfLength * 2, 1.6, 0.2], {
       color: '#000',
@@ -431,6 +422,7 @@ function buildStream(b: StaticBuilder, physics: Physics): GrayboxHandles {
     );
   let deck: Collider[] = [];
   let fixed = false;
+  const listeners: ((f: boolean) => void)[] = [];
   const handles: GrayboxHandles = {
     get bridgeFixed() {
       return fixed;
@@ -441,15 +433,20 @@ function buildStream(b: StaticBuilder, physics: Physics): GrayboxHandles {
       deck = f
         ? [half(cx - halfLength, cx + halfLength)]
         : [half(cx - halfLength, cx - gapHalf), half(cx + gapHalf, cx + halfLength)];
-      gapPlanks.forEach((p) => (p.visible = f));
+      listeners.forEach((l) => l(f));
+    },
+    onBridgeFixed(l: (f: boolean) => void) {
+      listeners.push(l);
+      l(fixed);
     },
   };
   handles.setBridgeFixed(false);
 
-  // Clover pads floating near the west bank.
+  // Clover pads near the west bank (visuals in areas/stream.ts).
   for (const [px, pz] of CLOVER_PADS) {
     b.cylinder(px, pz, WORLD.waterLevel - 0.1, 0.25, 1.3, {
-      color: palette.clover,
+      color: '#000',
+      visible: false,
       castShadow: false,
     });
   }

@@ -22,9 +22,11 @@ export const WORLD = {
   waterLevel: -1,
   bedHeight: -3,
   /** Stream bed is flat out to this distance from the centreline… */
-  channelInner: 5,
-  /** …and rises to the bank top here. */
-  channelOuter: 10,
+  channelInner: 3.5,
+  /** …and rises to the bank top here (both scaled by streamWidthAt). */
+  channelOuter: 7,
+  /** Largest streamWidthAt value, for anything that must cover the whole channel. */
+  maxWidthScale: 1.32,
 } as const;
 
 // ───────────────────────────── helpers ─────────────────────────────
@@ -179,6 +181,27 @@ function gentleNoise(x: number, z: number): number {
   );
 }
 
+/** Bridge crossing z (the stream narrows there so the bridge stays short). */
+const BRIDGE_Z = 90;
+
+/**
+ * Local width scale of the stream: it meanders between narrow riffles and wider pools,
+ * and narrows where the bridge crosses. Never below 0.75 so it can't be jumped.
+ */
+export function streamWidthAt(z: number): number {
+  const k = 1 + 0.2 * Math.sin(z * 0.043 + 1.3) + 0.1 * Math.sin(z * 0.11 + 0.4);
+  const b = smoothstep(16, 5, Math.abs(z - BRIDGE_Z));
+  return k + (0.85 - k) * b;
+}
+
+/** Small irregularity in the bank line (in channel units). */
+function bankWobble(x: number, z: number): number {
+  return (
+    0.55 * Math.sin(x * 0.31 + z * 0.17) * Math.sin(z * 0.23 - x * 0.11) +
+    0.25 * Math.sin(z * 0.7 + x * 0.5)
+  );
+}
+
 /** Terrain height at (x, z). */
 export function heightAt(x: number, z: number): number {
   const ridge =
@@ -198,8 +221,10 @@ export function heightAt(x: number, z: number): number {
   const edgeDist = Math.max(Math.abs(x), z);
   h += 18 * smoothstep(HALF - 4, HALF + 20, edgeDist);
 
-  // Carve the stream channel.
-  const d = streamDistance(x, z);
+  // Carve the stream channel: width varies along the stream and the bank line wobbles.
+  const k = streamWidthAt(z);
+  const raw = streamDistance(x, z) / k;
+  const d = raw + bankWobble(x, z) * smoothstep(WORLD.channelInner * 0.6, WORLD.channelOuter, raw);
   if (d < WORLD.channelOuter) {
     const t = smoothstep(WORLD.channelInner, WORLD.channelOuter, d);
     h = WORLD.bedHeight + (h - WORLD.bedHeight) * t;
@@ -256,8 +281,8 @@ export const SNAIL_SPOT = { x: -30, z: 80 } as const;
 
 export const BRIDGE = {
   cx: 5,
-  z: 90,
-  halfLength: 13,
+  z: BRIDGE_Z,
+  halfLength: 8,
   width: 3.2,
   deckTop: 0.4,
   /** Half-width of the missing-plank gap while broken. */
@@ -265,11 +290,10 @@ export const BRIDGE = {
 } as const;
 
 /** Clover pads floating near the west bank (they must never let her cross). */
-export const CLOVER_PADS: readonly [number, number][] = [
-  [-2, 52],
-  [-1, 58],
-  [0, 64],
-];
+export const CLOVER_PADS: readonly [number, number][] = [52, 58, 64].map((z) => [
+  streamCenterX(z) - 3.6 * streamWidthAt(z),
+  z,
+]);
 
 // ───────────────────────────── mushroom hill ─────────────────────────────
 

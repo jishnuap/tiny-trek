@@ -8,11 +8,12 @@
     "test": "vitest run",
     "lint": "eslint .",
     "format": "prettier --write .",
-    "typecheck": "tsc --noEmit",
+    "typecheck": "tsc --noEmit && tsc --noEmit -p tsconfig.node.json",
     "assets:textures": "node assets-src/scripts/clean-textures.mjs",
     "assets:ktx2": "node assets-src/scripts/encode-ktx2.mjs",
     "assets:palette": "node assets-src/scripts/sample-palette.mjs",
-    "assets:basis": "mkdir -p public/basis && cp node_modules/three/examples/jsm/libs/basis/basis_transcoder.* public/basis/"
+    "assets:basis": "mkdir -p public/basis && cp node_modules/three/examples/jsm/libs/basis/basis_transcoder.* public/basis/",
+    "assets:yamika": "gltf-transform optimize assets-src/models/yamika.glb public/models/yamika.glb --compress meshopt --texture-compress webp --texture-size 1024 --simplify false --join false --flatten false --instance false --palette false"
   },
   "private": true,
   "type": "module",
@@ -23,6 +24,8 @@
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",
+    "@gltf-transform/cli": "^4.5.1",
+    "@types/node": "^24.19.5",
     "@types/three": "^0.187.0",
     "eslint": "^10.17.0",
     "eslint-config-prettier": "^10.2.0",

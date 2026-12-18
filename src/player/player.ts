@@ -121,6 +121,7 @@ export class Player {
     }
     if (jumped) {
       this.avatar.kick(jumped === 'ground' ? 3.2 : 2.4);
+      this.avatar.onJump();
       this.events.jump?.(jumped);
     }
     const vy = this.vertical.vy;
@@ -147,9 +148,11 @@ export class Player {
         this.vertical.jumping = false;
         this.grounded = false;
         this.avatar.kick(-4);
+        this.avatar.onJump();
         this.events.land?.(impact, true);
       } else {
         this.avatar.kick(-Math.min(3.5, impact * 0.28));
+        this.avatar.onLand(impact);
         this.events.land?.(impact, false);
       }
     }
@@ -232,7 +235,12 @@ export class Player {
     this.renderPosition.lerpVectors(this.prevPosition, this.position, alpha);
     this.avatar.root.position.copy(this.renderPosition);
     this.avatar.root.rotation.y = this.facing;
-    this.avatar.update(dt, Math.hypot(this.velocity.x, this.velocity.z), this.grounded);
+    this.avatar.update(
+      dt,
+      Math.hypot(this.velocity.x, this.velocity.z),
+      this.grounded,
+      this.vertical.vy,
+    );
   }
 
   get facingAngle(): number {
