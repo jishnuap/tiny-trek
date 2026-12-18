@@ -68,6 +68,9 @@ export class Avatar {
   readonly lanternLight = new THREE.PointLight(palette.lanternGlow, 0, 9, 1.6);
   /** Something worth looking at (set by gameplay); she turns her head towards it. */
   lookTarget: THREE.Vector3 | null = null;
+  /** Head pose from the animation, and what updateHead turned it to (see updateHead). */
+  private headBase = new THREE.Quaternion();
+  private headTurned: THREE.Quaternion | null = null;
   carrying = false;
   ready = false;
 
@@ -335,9 +338,16 @@ export class Avatar {
   /** Turns the head towards lookTarget (on top of the animation). */
   private updateHead(dt: number): void {
     if (!this.head) return;
+    // The mixer only writes a bone when its animated value changes, so if the head is still
+    // where we turned it last frame, start again from the animated pose (never stack turns).
+    if (this.headTurned && this.head.quaternion.equals(this.headTurned)) {
+      this.head.quaternion.copy(this.headBase);
+    }
+    this.headTurned = null;
     let yaw = 0;
     let pitch = 0;
-    if (this.lookTarget) {
+    // During an emote (cheer, wave) the head follows the animation only.
+    if (this.lookTarget && !this.emote) {
       const local = this.root.worldToLocal(this.tmpV.copy(this.lookTarget));
       local.y -= 0.85;
       const dist = Math.hypot(local.x, local.z);
@@ -360,7 +370,9 @@ export class Avatar {
       .setFromAxisAngle(up, this.lookYaw)
       .multiply(new THREE.Quaternion().setFromAxisAngle(side, -this.lookPitch));
     this.tmpQ2.premultiply(turn);
+    this.headBase.copy(this.head.quaternion);
     this.head.quaternion.copy(this.tmpQ.invert().multiply(this.tmpQ2));
+    this.headTurned = this.head.quaternion.clone();
     this.head.updateMatrixWorld(true);
   }
 
