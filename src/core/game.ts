@@ -9,6 +9,7 @@ import { Respawn } from '../player/respawn';
 import { atmosphereUniforms, createMotes, createShafts } from '../render/atmosphere';
 import { createLighting } from '../render/lighting';
 import { createPost } from '../render/post';
+import { TimeOfDay } from '../render/timeOfDay';
 import {
   SHOTS,
   ShotCamera,
@@ -67,7 +68,8 @@ export async function startGame(canvas: HTMLCanvasElement): Promise<void> {
   scene.add(createTallGrass());
   const carpet = createCarpet(quality.isTouch ? 14000 : 22000);
   scene.add(carpet.mesh);
-  scene.add(createMotes(quality.isTouch ? 400 : 700));
+  const motes = createMotes(quality.isTouch ? 400 : 700);
+  scene.add(motes);
   const shafts = createShafts([
     [-10, 0, 74, 5],
     [0, 0, 66, 7],
@@ -90,6 +92,16 @@ export async function startGame(canvas: HTMLCanvasElement): Promise<void> {
   const shot = new ShotCamera();
   const post = createPost(renderer, scene, follow.camera, quality);
   let activeCamera: THREE.PerspectiveCamera = follow.camera;
+  // Film camera for the finale.
+  const cine = new THREE.PerspectiveCamera(50, window.innerWidth / window.innerHeight, 0.1, 900);
+  let cinematicOn = false;
+  const timeOfDay = new TimeOfDay({
+    lighting,
+    post,
+    scene,
+    motes: motes.material as THREE.ShaderMaterial,
+    shafts: (shafts.group.children[0] as THREE.Mesh).material as THREE.MeshBasicMaterial,
+  });
 
   const teleport = (id: AreaId) => {
     const a = AREAS.find((x) => x.id === id)!;
@@ -106,7 +118,16 @@ export async function startGame(canvas: HTMLCanvasElement): Promise<void> {
     physics,
     player,
     setBridgeFixed: (fixed) => graybox.handles.setBridgeFixed(fixed),
+    timeOfDay,
     frameTalk: (yaw) => (follow.holdYaw = yaw),
+    cinematic(on) {
+      cinematicOn = on;
+      if (on) cine.position.copy(follow.camera.position);
+      activeCamera = on ? cine : follow.camera;
+      post.setCamera(activeCamera);
+      if (!on) follow.snap(player.position, player.facingAngle);
+      return cine;
+    },
     camera: () => activeCamera,
     place(x, y, z, facing) {
       player.teleport(x, y, z, facing);
@@ -173,6 +194,7 @@ export async function startGame(canvas: HTMLCanvasElement): Promise<void> {
     atmosphereUniforms.uCenter.value.set(c.x, 0, c.y);
     shafts.update(activeCamera);
     if (shot.active) focus.set(...SHOTS[shot.active].target);
+    else if (cinematicOn) focus.copy(player.renderPosition);
     else focus.copy(player.renderPosition);
     // Grass between the camera and her gets out of the way (not in look-dev shots).
     if (shot.active) grassUniforms.uFocus.value.set(1e5, 1e5);
@@ -222,6 +244,7 @@ export async function startGame(canvas: HTMLCanvasElement): Promise<void> {
       lighting,
       gameplay,
       input,
+      timeOfDay,
     };
   }
 
@@ -230,6 +253,8 @@ export async function startGame(canvas: HTMLCanvasElement): Promise<void> {
     post.setSize(window.innerWidth, window.innerHeight);
     follow.camera.aspect = window.innerWidth / window.innerHeight;
     follow.camera.updateProjectionMatrix();
+    cine.aspect = follow.camera.aspect;
+    cine.updateProjectionMatrix();
     if (shot.active) setShot(shot.active);
   };
   window.addEventListener('resize', resize);
@@ -270,7 +295,10 @@ export async function startGame(canvas: HTMLCanvasElement): Promise<void> {
     player.renderUpdate(acc / FIXED_DT, dt);
     follow.update(dt, player.renderPosition, player.velocity, frame, physics, player.collider);
     respawn.update(dt);
+    // Time of day first: it resets the fog, which gameplay then darkens in dark places.
+    timeOfDay.update(dt);
     gameplay.update(dt, time, frame);
+    for (const m of graybox.handles.nightLights) m.emissiveIntensity = 1.5 + timeOfDay.glow * 0.9;
 
     renderFrame(dt);
     debug?.update(now, dt);

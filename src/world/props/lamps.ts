@@ -10,7 +10,8 @@ export interface Lamp {
   /** Where the light sits (for sparkles), local to object. */
   readonly bulb: THREE.Vector3;
   setLit(lit: boolean, instant?: boolean): void;
-  update(dt: number, time: number): void;
+  /** `night`: 0..1, how late it is (lit lamps glow brighter at dusk). */
+  update(dt: number, time: number, night?: number): void;
 }
 
 let haloTex: THREE.Texture | null = null;
@@ -55,10 +56,11 @@ function lamp(
   const lit = new THREE.Color(litColor);
   let target = 0;
   let level = 0;
+  let boost = 1;
   const apply = () => {
     glowMat.emissive.copy(lit);
-    glowMat.emissiveIntensity = level * 1.6;
-    halo.material.opacity = level * 0.85;
+    glowMat.emissiveIntensity = level * 1.6 * boost;
+    halo.material.opacity = Math.min(1, level * 0.85 * boost);
   };
   apply();
   return {
@@ -69,11 +71,12 @@ function lamp(
       if (instant) level = target;
       apply();
     },
-    update(dt, time) {
+    update(dt, time, night = 0) {
       level += (target - level) * (1 - Math.exp(-3 * dt));
+      boost = 1 + night * 0.8;
       apply();
       if (target > 0) {
-        const s = 1 + Math.sin(time * 2 + object.position.x) * 0.06;
+        const s = (1 + Math.sin(time * 2 + object.position.x) * 0.06) * (1 + night * 0.5);
         halo.scale.setScalar(haloSize * s);
       }
     },

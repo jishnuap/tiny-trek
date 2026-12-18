@@ -4,6 +4,7 @@
  * update() once per rendered frame.
  */
 import * as THREE from 'three';
+import { timeForProgress, type TimeOfDay } from '../render/timeOfDay';
 import { EventBus } from '../core/events';
 import type { InputFrame } from '../core/input';
 import type { Physics } from '../core/physics';
@@ -30,7 +31,10 @@ import { Dialogue } from '../ui/dialogue';
 import { Hud } from '../ui/hud';
 import { Critter } from '../world/critters/critter';
 import { critterMesh, snailGlasses } from '../world/critters/models';
-import { SNAIL_SPOT, streamDistance, WORLD } from '../world/layout';
+import { PORCH, SNAIL_SPOT, streamDistance, WORLD } from '../world/layout';
+import { TreehouseDecor } from '../world/props/decor';
+import { PARTY_SPOTS } from '../world/props/party';
+import { Finale } from './finale';
 import { makeFlowerLamp, makeMushroomLamp, type Lamp } from '../world/props/lamps';
 import { ITEM_MODELS } from '../world/props/items';
 import { CarrySystem } from './carry';
@@ -58,6 +62,9 @@ export interface GameplayHost {
   newGamePosition(): SaveData['player'];
   /** Mends (or breaks) Pip's bridge: planks and colliders. */
   setBridgeFixed(fixed: boolean): void;
+  timeOfDay: TimeOfDay;
+  /** Film camera for the finale (on) or back to the follow camera (off). */
+  cinematic(on: boolean): THREE.PerspectiveCamera;
   /** Swings the camera to a yaw for a conversation (null: back to normal). */
   frameTalk?(yaw: number | null): void;
   touch: boolean;
@@ -101,6 +108,10 @@ export class Gameplay {
   private promptCooldown = 0;
   private thoughtTimer = 0;
   private hintTimer = 0;
+  private readonly decor = new TreehouseDecor();
+  private readonly finale: Finale;
+  /** Counts down once she's home with the party ready (a moment after "Quest complete!"). */
+  private partyIn = -1;
   /** World changes held back until the current conversation ends. */
   private readonly afterTalk: (() => void)[] = [];
   private playTime = 0;
@@ -116,7 +127,7 @@ export class Gameplay {
     this.hud = new Hud({ touch: host.touch, debug: host.debug });
     this.hud.setVisible(false);
     host.scene.add(this.sparkles.points);
-    this.baseFog = (host.scene.fog as THREE.FogExp2).color.clone();
+    this.baseFog = host.timeOfDay.fogBase;
 
     const player = host.player;
     // Items modelled in Blender: Mr. Snail's own spectacles, and Clementine riding along.
@@ -216,6 +227,30 @@ export class Gameplay {
     });
 
     host.scene.add(this.fireflies.points);
+    host.scene.add(this.decor.group);
+    this.finale = new Finale(
+      {
+        player: host.player,
+        critter: (id) => this.critter(id),
+        sparkles: this.sparkles,
+        place: (x, y, z, f) => host.place(x, y, z, f),
+        cinematic: (on) => host.cinematic(on),
+        stats: () => ({
+          stars: this.stars.count,
+          totalStars: STARS.length,
+          decorations: this.decorations.length,
+          totalDecorations: DECORATIONS.length,
+        }),
+        seen: () => {
+          if (!this.quests.state.flags.includes('finaleSeen')) {
+            this.quests.state.flags.push('finaleSeen');
+          }
+          this.save();
+        },
+        done: () => this.afterFinale(),
+      },
+      host.scene,
+    );
 
     // Quest events from the world.
     this.bus.on('pickup', ({ item }) => this.questEvent({ type: 'pickup', item }));
@@ -294,7 +329,7 @@ export class Gameplay {
 
   /** True while she shouldn't move (title, dialogue). */
   get blocksInput(): boolean {
-    return !this.playing || this.dialogue.active;
+    return !this.playing || this.dialogue.active || this.finale.active;
   }
 
   get hasSave(): boolean {
@@ -327,7 +362,12 @@ export class Gameplay {
       q.done.push('wakeUp');
       if (!q.flags.includes('awake')) q.flags.push('awake');
     }
-    this.decorations = [...d.decorations];
+    const earned = Math.min(DECORATIONS.length, Math.floor(d.stars.length / STARS_PER_DECORATION));
+    this.decorations =
+      d.decorations.length >= earned
+        ? [...d.decorations]
+        : DECORATIONS.slice(0, earned).map((x) => x.id);
+    this.decor.setUnlocked(this.decorations);
     this.playTime = d.playTime;
     const revealed = new Set(d.revealed);
     this.carry.restore(d.items, revealed);
@@ -342,6 +382,7 @@ export class Gameplay {
     }
     this.stars.restore(d.stars, d.revealed, this.quests.state.flags);
     this.hud.setStars(this.stars.count);
+    this.decor.mobile.setStars(this.stars.count);
     // Back to the start of the day, then replay what the flags changed.
     this.host.setBridgeFixed(false);
     abilities.doubleJump = false;
@@ -351,6 +392,13 @@ export class Gameplay {
       this.critter(spec.id)?.slideTo(spec.x, spec.z, true, spec.facing, spec.y);
     for (const f of this.quests.state.flags) this.applyFlag(f, true);
     for (const [id, lamp] of this.lamps) lamp.setLit(this.quests.state.lit.includes(id), true);
+    // After the finale the party stays up (and Clementine has hatched).
+    this.finale.reset();
+    this.partyIn = -1;
+    if (this.quests.hasFlag('finaleSeen')) {
+      this.finale.setUp();
+      this.cocoon.visible = false;
+    }
     this.inSpots.clear();
     const p = d.player;
     this.host.place(p.x, p.y, p.z, p.facing);
@@ -605,6 +653,8 @@ export class Gameplay {
       } else this.lantern.remove(`lamp:${def.id}`);
     }
     this.fireflies.on = q.isActive('lightWay');
+    // Later quests, later light.
+    this.host.timeOfDay.set(timeForProgress(q.state.done, Object.keys(q.state.active)), instant);
   }
 
   private lightLamp(id: string): void {
@@ -636,8 +686,17 @@ export class Gameplay {
       return;
     }
     // After the last quest: the party (M7) is next; until then, stars.
-    if (this.quests.hasFlag('partyReady')) {
+    if (this.quests.hasFlag('partyReady') && !this.quests.hasFlag('finaleSeen')) {
       this.hud.setGoal({ icon: '🎉', text: 'Party at the treehouse tonight!' });
+      return;
+    }
+    if (this.quests.hasFlag('finaleSeen')) {
+      const n = this.stars.count;
+      this.hud.setGoal(
+        n >= STARS.length
+          ? { icon: '🌟', text: 'You found every star!' }
+          : { icon: '⭐', text: `Find all the stars (${n}/${STARS.length})` },
+      );
       return;
     }
     this.hud.setGoal({ icon: '⭐', text: 'Explore and find stars' });
@@ -647,11 +706,21 @@ export class Gameplay {
 
   private onStar(total: number): void {
     this.hud.setStars(total, true);
+    this.decor.mobile.setStars(total);
+    this.refreshGoal();
     const unlocked = Math.floor(total / STARS_PER_DECORATION);
+    const fresh: string[] = [];
     while (this.decorations.length < unlocked && this.decorations.length < DECORATIONS.length) {
       const d = DECORATIONS[this.decorations.length];
       this.decorations.push(d.id);
+      fresh.push(d.id);
       this.hud.showBanner(`${d.icon} ${d.name}`, 'New treehouse decoration!');
+    }
+    if (fresh.length) {
+      this.decor.setUnlocked(this.decorations, fresh);
+      for (const id of fresh) {
+        this.sparkles.burst(this.decor.where(id, this.tmp), 30, '#ffe28a', 2);
+      }
     }
     this.queueSave(0.3);
   }
@@ -669,16 +738,30 @@ export class Gameplay {
       c.critter.update(dt, time, feet);
       c.promptAt.copy(c.critter.headTop).setY(c.critter.headTop.y + 0.7);
     }
-    for (const lamp of this.lamps.values()) lamp.update(dt, time);
+    const night = this.host.timeOfDay.glow;
+    this.decor.update(dt, time, night);
+    this.finale.update(dt, time, night);
+    this.hud.setVisible(this.playing && !this.finale.active);
+    for (const lamp of this.lamps.values()) lamp.update(dt, time, night);
+    // Evening: her lantern matters more, so it shines brighter and further.
+    if (this.host.player.lanternOn) {
+      const l = this.host.player.avatar.lanternLight;
+      l.intensity = 6 * (1 + night * 0.7);
+      l.distance = 9 + night * 5;
+    }
     this.carry.update(dt, time);
     this.sparkles.update(dt);
     this.fireflies.update(dt, time, feet, this.nextLamp());
 
     if (this.playing) {
       this.playTime += dt;
-      this.stars.update(dt, time, feet, camera);
-      this.checkSpots(feet);
-      this.hintSparkles(dt);
+      const film = this.finale.active;
+      if (!film) {
+        this.stars.update(dt, time, feet, camera);
+        this.checkSpots(feet);
+        this.hintSparkles(dt);
+      }
+      this.checkParty(dt);
       if (
         player.grounded &&
         streamDistance(player.position.x, player.position.z) > SAFE_STREAM_DISTANCE
@@ -690,6 +773,10 @@ export class Gameplay {
       if (this.dialogue.active) {
         this.dialogue.update(dt, camera, pressed);
         if (!this.dialogue.active) player.avatar.lookTarget = null;
+      } else if (film) {
+        // The finale is a film: nothing to touch or pick up.
+        this.hud.setPrompt(null);
+        this.carry.presentTo = null;
       } else {
         this.promptCooldown -= dt;
         const target =
@@ -779,6 +866,37 @@ export class Gameplay {
         }
       }
     }
+  }
+
+  /** Home with the party ready: after a moment, the finale. */
+  private checkParty(dt: number): void {
+    const ready =
+      this.quests.hasFlag('partyReady') &&
+      !this.quests.hasFlag('finaleSeen') &&
+      !this.finale.active &&
+      !this.dialogue.active &&
+      this.inSpots.has('home');
+    if (!ready) {
+      this.partyIn = -1;
+      return;
+    }
+    if (this.partyIn < 0) this.partyIn = 2.5;
+    this.partyIn -= dt;
+    if (this.partyIn <= 0) {
+      this.partyIn = -1;
+      this.carry.presentTo = null;
+      this.hud.setPrompt(null);
+      this.finale.start();
+    }
+  }
+
+  private afterFinale(): void {
+    this.cocoon.visible = false;
+    // Facing the stairs and the garden: off she goes.
+    this.host.place(PARTY_SPOTS.yamika.x, PORCH.top + 0.05, PARTY_SPOTS.yamika.z, 0);
+    this.lastSafe.copy(this.host.player.position);
+    this.refreshGoal();
+    this.save();
   }
 
   /** "Reach" steps: counts once each time she steps into a spot. */

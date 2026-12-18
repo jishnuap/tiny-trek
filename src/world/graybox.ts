@@ -202,6 +202,8 @@ export interface GrayboxHandles {
   readonly bridgeFixed: boolean;
   /** Calls back now and whenever the bridge is fixed or broken again. */
   onBridgeFixed(listener: (fixed: boolean) => void): void;
+  /** Fairy lights and window glow: brightened as evening comes. */
+  readonly nightLights: THREE.MeshStandardMaterial[];
 }
 
 export function buildGraybox(physics: Physics): { group: THREE.Group; handles: GrayboxHandles } {
@@ -212,7 +214,11 @@ export function buildGraybox(physics: Physics): { group: THREE.Group; handles: G
   const bridge = buildStream(b, physics);
   buildMushroomHill(b);
   buildPotPeaks(b);
-  return { group: b.group, handles: bridge };
+  const nightLights = [
+    b.material(palette.fairyLight, palette.fairyLight),
+    b.material(palette.windowGlow, palette.windowGlow),
+  ];
+  return { group: b.group, handles: Object.assign(bridge, { nightLights }) };
 }
 
 // ───────────────────────────── bounds ─────────────────────────────
@@ -376,7 +382,7 @@ function buildPebblePath(b: StaticBuilder): void {
 
 // ───────────────────────────── twinkle stream ─────────────────────────────
 
-function buildStream(b: StaticBuilder, physics: Physics): GrayboxHandles {
+function buildStream(b: StaticBuilder, physics: Physics): Omit<GrayboxHandles, 'nightLights'> {
   // Visuals live in props/bridge.ts and areas/stream.ts; this builds the colliders only.
   const { cx, z, halfLength, width, deckTop, gapHalf } = BRIDGE;
   // Posts at both ends.
@@ -414,7 +420,7 @@ function buildStream(b: StaticBuilder, physics: Physics): GrayboxHandles {
   let deck: Collider[] = [];
   let fixed = false;
   const listeners: ((f: boolean) => void)[] = [];
-  const handles: GrayboxHandles = {
+  const handles: Omit<GrayboxHandles, 'nightLights'> = {
     get bridgeFixed() {
       return fixed;
     },
