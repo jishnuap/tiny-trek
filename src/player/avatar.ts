@@ -91,6 +91,10 @@ export class Avatar {
   private squash = 0;
   private squashVel = 0;
   private phase = 0;
+  /** Where she is in her walk/run cycle, 0..1 (feet land near 0 and 0.5). */
+  get stridePhase(): number {
+    return this.phase;
+  }
   private airTime = 0;
   private landTimer = 0;
   private idleTimer = 0;

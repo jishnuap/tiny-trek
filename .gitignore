@@ -14,3 +14,6 @@ assets-src/models/
 
 # Look-dev screenshots (regenerate with tinyTrek.capture(); summaries live in art/compare/*.md)
 art/compare/*/
+
+# Raw audio downloads (zips, wavs); trimmed/encoded results live in public/audio/.
+assets-src/audio/raw/

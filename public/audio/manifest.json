@@ -1,0 +1,150 @@
+{
+ "music-golden": {
+  "kind": "music",
+  "duration": 64
+ },
+ "music-amber": {
+  "kind": "music",
+  "duration": 102.8571
+ },
+ "music-sunset": {
+  "kind": "music",
+  "duration": 65.4546
+ },
+ "music-dusk": {
+  "kind": "music",
+  "duration": 71.1111
+ },
+ "music-finale": {
+  "kind": "music",
+  "duration": 46.4516
+ },
+ "amb-birds": {
+  "kind": "amb",
+  "duration": 83.7818
+ },
+ "amb-breeze": {
+  "kind": "amb",
+  "duration": 44.736
+ },
+ "amb-crickets": {
+  "kind": "amb",
+  "duration": 11.4521
+ },
+ "amb-stream": {
+  "kind": "amb",
+  "duration": 7.0141
+ },
+ "step-grass-0": {
+  "kind": "sfx",
+  "duration": 0.7776
+ },
+ "step-grass-1": {
+  "kind": "sfx",
+  "duration": 0.6736
+ },
+ "step-grass-2": {
+  "kind": "sfx",
+  "duration": 0.6924
+ },
+ "step-grass-3": {
+  "kind": "sfx",
+  "duration": 0.6693
+ },
+ "step-grass-4": {
+  "kind": "sfx",
+  "duration": 0.5902
+ },
+ "step-wood-0": {
+  "kind": "sfx",
+  "duration": 0.2496
+ },
+ "step-wood-1": {
+  "kind": "sfx",
+  "duration": 0.2516
+ },
+ "step-wood-2": {
+  "kind": "sfx",
+  "duration": 0.2514
+ },
+ "step-wood-3": {
+  "kind": "sfx",
+  "duration": 0.2515
+ },
+ "step-wood-4": {
+  "kind": "sfx",
+  "duration": 0.2479
+ },
+ "step-stone-0": {
+  "kind": "sfx",
+  "duration": 0.1059
+ },
+ "step-stone-1": {
+  "kind": "sfx",
+  "duration": 0.1076
+ },
+ "step-stone-2": {
+  "kind": "sfx",
+  "duration": 0.1128
+ },
+ "step-stone-3": {
+  "kind": "sfx",
+  "duration": 0.1105
+ },
+ "step-stone-4": {
+  "kind": "sfx",
+  "duration": 0.1144
+ },
+ "jump-0": {
+  "kind": "sfx",
+  "duration": 0.661
+ },
+ "jump-1": {
+  "kind": "sfx",
+  "duration": 0.4151
+ },
+ "land-0": {
+  "kind": "sfx",
+  "duration": 0.118
+ },
+ "land-1": {
+  "kind": "sfx",
+  "duration": 0.1833
+ },
+ "splash-0": {
+  "kind": "sfx",
+  "duration": 0.7179
+ },
+ "splash-1": {
+  "kind": "sfx",
+  "duration": 1.1772
+ },
+ "pickup": {
+  "kind": "sfx",
+  "duration": 0.3382
+ },
+ "place": {
+  "kind": "sfx",
+  "duration": 0.2656
+ },
+ "lantern-click": {
+  "kind": "sfx",
+  "duration": 0.4458
+ },
+ "ui-tap": {
+  "kind": "ui",
+  "duration": 0.01
+ },
+ "ui-next": {
+  "kind": "ui",
+  "duration": 0.0232
+ },
+ "ui-open": {
+  "kind": "ui",
+  "duration": 0.1478
+ },
+ "ui-page": {
+  "kind": "ui",
+  "duration": 0.4304
+ }
+}

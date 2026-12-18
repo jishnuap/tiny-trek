@@ -3,6 +3,7 @@
  * when a save exists needs a second tap, so a stray touch can't wipe her progress.
  */
 import './title.css';
+import { sound } from '../audio/engine';
 
 export interface TitleChoice {
   mode: 'continue' | 'new';
@@ -30,7 +31,11 @@ export function showTitle(opts: { hasSave: boolean; stars?: number }): Promise<T
       const b = document.createElement('button');
       b.className = `tt-title-btn ${cls}`;
       b.innerHTML = label;
-      b.addEventListener('click', () => onTap(b));
+      b.addEventListener('click', () => {
+        sound.unlock();
+        sound.play('ui-tap');
+        onTap(b);
+      });
       buttons.appendChild(b);
       return b;
     };

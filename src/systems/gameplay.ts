@@ -44,6 +44,7 @@ import { LanternSystem } from './lantern';
 import { QuestEngine, type QuestEvent, type QuestUpdate } from './quests';
 import { Sparkles } from './sparkles';
 import { StarSystem } from './stars';
+import * as synth from '../audio/synth';
 
 const AUTOSAVE_INTERVAL = 20;
 const SAFE_STREAM_DISTANCE = WORLD.channelOuter * WORLD.maxWidthScale + 1.5;
@@ -109,7 +110,7 @@ export class Gameplay {
   private thoughtTimer = 0;
   private hintTimer = 0;
   private readonly decor = new TreehouseDecor();
-  private readonly finale: Finale;
+  readonly finale: Finale;
   /** Counts down once she's home with the party ready (a moment after "Quest complete!"). */
   private partyIn = -1;
   /** World changes held back until the current conversation ends. */
@@ -496,6 +497,7 @@ export class Gameplay {
       c.root.position.z - player.position.z,
     );
     this.host.frameTalk?.(toCritter + Math.PI + 0.7);
+    this.dialogue.voice = c.id;
     this.dialogue.open(
       npc.name,
       conv.lines,
@@ -715,6 +717,10 @@ export class Gameplay {
       this.decorations.push(d.id);
       fresh.push(d.id);
       this.hud.showBanner(`${d.icon} ${d.name}`, 'New treehouse decoration!');
+    }
+    if (fresh.length) {
+      synth.pop(1);
+      synth.sparkle(6, 0.6);
     }
     if (fresh.length) {
       this.decor.setUnlocked(this.decorations, fresh);

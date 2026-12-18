@@ -5,6 +5,7 @@
 import * as THREE from 'three';
 import type { Line } from '../content/npcs';
 import './dialogue.css';
+import { chirp } from '../audio/synth';
 
 const CHARS_PER_SECOND = 38;
 /** Ignore advance presses this soon after opening (the press that opened it). */
@@ -82,9 +83,13 @@ export class Dialogue {
     this.showLine();
   }
 
+  /** Who is talking, for their little voice (a critter id). */
+  voice = '';
+
   private showLine(): void {
     const line = this.lines[this.index];
     this.onLine?.(line);
+    chirp(this.voice);
     this.shown = 0;
     this.textEl.textContent = '';
     this.iconEl.textContent = line.icon ?? '';

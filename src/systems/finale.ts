@@ -11,6 +11,8 @@ import { PARTY_SPOTS, PartySet, partyFacing } from '../world/props/party';
 import type { Player } from '../player/player';
 import type { Sparkles } from './sparkles';
 import { Storybook, type StoryStats } from '../ui/storybook';
+import * as synth from '../audio/synth';
+import { sound } from '../audio/engine';
 
 export interface FinaleHost {
   player: Player;
@@ -139,12 +141,19 @@ export class Finale {
       while (this.hops < Math.floor((t - T.party) / 0.55) && this.hops < 12) {
         const c = this.host.critter(ids[this.hops % ids.length]);
         c?.hop();
-        if (c) this.confetti(c.headTop, 14);
+        if (c) {
+          this.confetti(c.headTop, 14);
+          synth.chirp(ids[this.hops % ids.length]);
+        }
         this.hops++;
       }
     }
     if (at(T.wake - 0.8)) this.book.caption(null);
-    if (at(T.wake)) this.book.caption('Look! Clementine is waking up…');
+    if (at(T.wake)) {
+      this.book.caption('Look! Clementine is waking up…');
+      synth.pop(0.6);
+    }
+    if (at(T.wake + 1.4) || at(T.wake + 2.4)) synth.pop(0.7);
     if (t >= T.wake && t < T.hatch) this.party.setWiggle((t - T.wake) / (T.hatch - T.wake));
     if (at(T.hatch)) this.hatch();
     if (at(T.hatch + 1.6)) this.book.caption('🦋 Clementine is a butterfly!');
@@ -154,15 +163,18 @@ export class Finale {
       // Small enough to sit on her hat, not to look like her own wings.
       this.butterfly.setScale(0.55);
       this.butterfly.settle(this.tmp.set(head.x, head.y + 1.15, head.z));
+      synth.chirp('butterfly');
     }
     if (at(T.out - 0.6)) this.book.caption(null);
     if (at(T.land + 1.2)) {
       this.host.player.avatar.play('celebrate');
       for (const id of Object.keys(PARTY_SPOTS)) this.host.critter(id)?.hop();
+      synth.questJingle();
     }
     // Sparkle "fireworks" over the porch at the end.
     if (t >= T.land + 0.8 && t < T.out) {
       while (this.bursts < Math.floor((t - T.land - 0.8) / 0.45)) {
+        synth.sparkle(3, 0.15);
         const a = this.bursts * 2.4;
         this.host.sparkles.burst(
           this.tmp.set(
@@ -180,6 +192,7 @@ export class Finale {
     if (t >= T.page && !this.pageShown) {
       this.pageShown = true;
       this.host.seen();
+      sound.play('ui-page');
       void this.book.showEnd(this.host.stats()).then(() => this.finish());
     }
 
@@ -212,6 +225,7 @@ export class Finale {
     const at = this.party.cocoon.getWorldPosition(this.tmp);
     this.party.cocoon.visible = false;
     this.host.sparkles.burst(at, 50, '#fff4d6', 3);
+    synth.sparkle(12, 0.9);
     this.confetti(at, 30);
     this.butterfly.root.visible = true;
     this.butterfly.setTiny(false);

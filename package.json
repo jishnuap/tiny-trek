@@ -13,7 +13,8 @@
     "assets:ktx2": "node assets-src/scripts/encode-ktx2.mjs",
     "assets:palette": "node assets-src/scripts/sample-palette.mjs",
     "assets:basis": "mkdir -p public/basis && cp node_modules/three/examples/jsm/libs/basis/basis_transcoder.* public/basis/",
-    "assets:yamika": "gltf-transform optimize assets-src/models/yamika.glb public/models/yamika.glb --compress meshopt --texture-compress webp --texture-size 1024 --simplify false --join false --flatten false --instance false --palette false"
+    "assets:yamika": "gltf-transform optimize assets-src/models/yamika.glb public/models/yamika.glb --compress meshopt --texture-compress webp --texture-size 1024 --simplify false --join false --flatten false --instance false --palette false",
+    "assets:audio": "node assets-src/scripts/encode-audio.mjs"
   },
   "private": true,
   "type": "module",

@@ -3,6 +3,7 @@
  * "The End" storybook page with who she met and what she found.
  */
 import './storybook.css';
+import { sound } from '../audio/engine';
 
 export interface StoryStats {
   stars: number;
@@ -81,6 +82,8 @@ export class Storybook {
             all ? 'You found every star! 🌟' : 'More stars are hiding in the garden!'
           }</p>
           <p class="tt-story-made">Made with love, just for Yamika</p>
+          <p class="tt-story-thanks">Music by Juhani Junkala · Sounds by Kenney, rubberduck,
+            Spring Spring, TinyWorlds and Wolfgang_ (thank you!)</p>
           <button class="tt-title-btn tt-story-btn">Keep exploring ▶</button>
         </div>`;
       document.body.appendChild(page);
@@ -90,6 +93,7 @@ export class Storybook {
       const close = () => {
         if (closed) return;
         closed = true;
+        sound.play('ui-tap');
         window.removeEventListener('keydown', onKey, { capture: true });
         this.closePage = null;
         page.classList.add('leaving');

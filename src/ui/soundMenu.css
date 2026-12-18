@@ -1,0 +1,93 @@
+/* Sound button (under the star counter) and its two big sliders. */
+.tt-sound-btn {
+  position: absolute;
+  top: calc(max(14px, env(safe-area-inset-top)) + 62px);
+  right: max(16px, env(safe-area-inset-right));
+  width: 52px;
+  height: 52px;
+  border: none;
+  border-radius: 50%;
+  background: var(--tt-cream);
+  box-shadow: var(--tt-shadow);
+  font-size: 26px;
+  line-height: 1;
+  pointer-events: auto;
+  cursor: pointer;
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
+}
+.tt-debug .tt-sound-btn {
+  right: 260px;
+}
+.tt-sound-btn:active {
+  transform: scale(0.92);
+}
+.tt-sound-panel {
+  position: absolute;
+  top: calc(max(14px, env(safe-area-inset-top)) + 124px);
+  right: max(16px, env(safe-area-inset-right));
+  width: min(320px, 80vw);
+  padding: 16px 20px;
+  border-radius: 24px;
+  background: var(--tt-cream);
+  box-shadow: var(--tt-shadow);
+  color: var(--tt-ink);
+  font-family: var(--tt-font);
+  pointer-events: auto;
+  touch-action: none;
+}
+.tt-debug .tt-sound-panel {
+  right: 260px;
+}
+.tt-sound-panel[hidden] {
+  display: none;
+}
+.tt-sound-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin: 8px 0;
+  font-size: 20px;
+  font-weight: 800;
+}
+.tt-sound-row span {
+  width: 34px;
+  font-size: 28px;
+  text-align: center;
+}
+.tt-sound-row input {
+  flex: 1;
+  height: 48px;
+  margin: 0;
+  background: transparent;
+  -webkit-appearance: none;
+  appearance: none;
+}
+/* Big thumb and thick track: easy to grab with a small finger. */
+.tt-sound-row input::-webkit-slider-runnable-track {
+  height: 14px;
+  border-radius: 7px;
+  background: #ead9b8;
+}
+.tt-sound-row input::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  width: 40px;
+  height: 40px;
+  margin-top: -13px;
+  border: 4px solid #fff;
+  border-radius: 50%;
+  background: #e7a33c;
+  box-shadow: 0 2px 6px rgb(58 42 28 / 0.3);
+}
+.tt-sound-row input::-moz-range-track {
+  height: 14px;
+  border-radius: 7px;
+  background: #ead9b8;
+}
+.tt-sound-row input::-moz-range-thumb {
+  width: 40px;
+  height: 40px;
+  border: 4px solid #fff;
+  border-radius: 50%;
+  background: #e7a33c;
+}

@@ -22,6 +22,8 @@ import { TextureLibrary } from '../render/textures';
 import { Gameplay } from '../systems/gameplay';
 import { loadCritterModels } from '../world/critters/models';
 import { showTitle } from '../ui/title';
+import { sound } from '../audio/engine';
+import { AudioDirector } from '../audio/director';
 import { mountTouchControls, shouldShowTouchControls } from '../ui/touchControls';
 import { createStreamArt } from '../world/areas/stream';
 import { createCarpet, createTallGrass, grassUniforms } from '../world/grass';
@@ -141,6 +143,17 @@ export async function startGame(canvas: HTMLCanvasElement): Promise<void> {
     touch,
     debug: isDebug(),
   });
+
+  // Sound: starts on her first tap (iOS rule); the director mixes it from the game's state.
+  sound.install();
+  const audio = new AudioDirector({
+    bus: gameplay.bus,
+    player,
+    timeOfDay,
+    playing: () => gameplay.playing,
+    finale: () => gameplay.finale.active,
+  });
+  respawn.onSplash = () => audio.splash();
 
   const setShot = (name: ShotName | null) => {
     shot.set(name, window.innerWidth / window.innerHeight);
@@ -298,6 +311,7 @@ export async function startGame(canvas: HTMLCanvasElement): Promise<void> {
     // Time of day first: it resets the fog, which gameplay then darkens in dark places.
     timeOfDay.update(dt);
     gameplay.update(dt, time, frame);
+    audio.update(dt);
     for (const m of graybox.handles.nightLights) m.emissiveIntensity = 1.5 + timeOfDay.glow * 0.9;
 
     renderFrame(dt);

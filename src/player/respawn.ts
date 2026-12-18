@@ -23,6 +23,8 @@ export class Respawn {
   private readonly fade: HTMLDivElement;
   private readonly splash: Splash;
   onRespawn?: () => void;
+  /** She fell in the water (for the splash sound). */
+  onSplash?: () => void;
 
   constructor(
     private readonly player: Player,
@@ -72,7 +74,10 @@ export class Respawn {
 
   private begin(splash: boolean): void {
     const p = this.player.position;
-    if (splash) this.splash.play(new THREE.Vector3(p.x, WORLD.waterLevel + 0.02, p.z));
+    if (splash) {
+      this.splash.play(new THREE.Vector3(p.x, WORLD.waterLevel + 0.02, p.z));
+      this.onSplash?.();
+    }
     this.target.copy(this.safe[this.safe.length - 1] ?? p);
     this.state = 'out';
     this.timer = 0;
