@@ -36,7 +36,9 @@ const OPTIONS = {
   },
 };
 
-const files = (await readdir(SRC)).filter((f) => /_(albedo|normal|rough)_(1024|2048)\.png$/.test(f));
+const files = (await readdir(SRC)).filter((f) =>
+  /_(albedo|normal|rough)_(1024|2048)\.png$/.test(f),
+);
 let total = 0;
 for (const file of files.sort()) {
   const [, name, kind, size] = file.match(/^(.+)_(albedo|normal|rough)_(\d+)\.png$/);

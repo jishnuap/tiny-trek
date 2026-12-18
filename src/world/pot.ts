@@ -2,22 +2,13 @@ import * as THREE from 'three';
 import type { SurfaceMaps } from '../render/textures';
 import { TextureLibrary } from '../render/textures';
 
-export interface PotOptions {
-  /** Overall height in world units (1 unit = Yamika's height). */
-  height?: number;
-  segments?: number;
-}
+/** Profile height and widest radius of the unit pot below. */
+export const POT_PROFILE_HEIGHT = 1.44;
+export const POT_PROFILE_RADIUS = 1.14;
 
-/**
- * Terracotta flowerpot: outer wall, rolled rim, inner wall and a soil/moss top, built from
- * a 2D profile spun around the Y axis. Base profile is 1.44 units tall; scaled to `height`.
- */
-export function createPot(
-  terracotta: SurfaceMaps,
-  moss: SurfaceMaps,
-  { height = 1.44, segments = 64 }: PotOptions = {},
-): THREE.Group {
-  const profile = [
+/** 2D pot profile (radius, y): outer wall, rolled rim, inner wall, inner floor. */
+export function potProfile(): THREE.Vector2[] {
+  return [
     [0.0, 0.0],
     [0.76, 0.0],
     [0.8, 0.04],
@@ -31,33 +22,46 @@ export function createPot(
     [0.88, 0.2],
     [0.0, 0.2],
   ].map(([r, y]) => new THREE.Vector2(r, y));
+}
 
-  const wall = new THREE.LatheGeometry(profile, segments);
-  wall.computeVertexNormals();
+/** Pot wall geometry scaled to a widest radius and height, base at y = 0. */
+export function createPotGeometry(
+  radius: number,
+  height: number,
+  segments = 48,
+): THREE.BufferGeometry {
+  const geo = new THREE.LatheGeometry(potProfile(), segments);
+  geo.scale(radius / POT_PROFILE_RADIUS, height / POT_PROFILE_HEIGHT, radius / POT_PROFILE_RADIUS);
+  geo.computeVertexNormals();
+  return geo;
+}
 
+/** Textured pot with a moss top (used by the M0 test scene and later look-dev). */
+export function createPot(
+  terracotta: SurfaceMaps,
+  moss: SurfaceMaps,
+  { height = POT_PROFILE_HEIGHT, segments = 64 }: { height?: number; segments?: number } = {},
+): THREE.Group {
+  const radius = (height / POT_PROFILE_HEIGHT) * POT_PROFILE_RADIUS;
   const group = new THREE.Group();
   group.name = 'pot';
 
-  const clay = new THREE.MeshStandardMaterial({
-    ...TextureLibrary.withRepeat(terracotta, 3, 1),
-    color: 0xffffff,
-  });
-  const body = new THREE.Mesh(wall, clay);
-  body.castShadow = true;
-  body.receiveShadow = true;
+  const body = new THREE.Mesh(
+    createPotGeometry(radius, height, segments),
+    new THREE.MeshStandardMaterial(TextureLibrary.withRepeat(terracotta, 3, 1)),
+  );
+  body.castShadow = body.receiveShadow = true;
   group.add(body);
 
-  // Soil topped with a mound of moss, sitting just under the rim.
-  const soilGeo = new THREE.SphereGeometry(0.97, segments, 12, 0, Math.PI * 2, 0, Math.PI / 2);
+  const k = height / POT_PROFILE_HEIGHT;
+  const soilGeo = new THREE.SphereGeometry(0.97 * k, segments, 12, 0, Math.PI * 2, 0, Math.PI / 2);
   soilGeo.scale(1, 0.18, 1);
-  soilGeo.translate(0, 1.26, 0);
+  soilGeo.translate(0, 1.26 * k, 0);
   const soil = new THREE.Mesh(
     soilGeo,
-    new THREE.MeshStandardMaterial({ ...TextureLibrary.withRepeat(moss, 1, 1) }),
+    new THREE.MeshStandardMaterial(TextureLibrary.withRepeat(moss, 1, 1)),
   );
   soil.receiveShadow = true;
   group.add(soil);
-
-  group.scale.setScalar(height / 1.44);
   return group;
 }

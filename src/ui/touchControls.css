@@ -1,0 +1,94 @@
+.tc {
+  position: fixed;
+  inset: 0;
+  z-index: 10;
+  pointer-events: none;
+  -webkit-user-select: none;
+  user-select: none;
+  -webkit-touch-callout: none;
+}
+
+.tc-zone {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  pointer-events: auto;
+  touch-action: none;
+}
+.tc-left {
+  left: 0;
+  width: 45%;
+}
+.tc-right {
+  right: 0;
+  width: 55%;
+}
+
+.tc-stick {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 112px;
+  height: 112px;
+  border-radius: 50%;
+  background: rgb(251 243 226 / 0.28);
+  border: 3px solid rgb(251 243 226 / 0.75);
+  box-sizing: border-box;
+  pointer-events: none;
+}
+.tc-stick[hidden] {
+  display: none;
+}
+.tc-knob {
+  position: absolute;
+  left: 28px;
+  top: 28px;
+  width: 50px;
+  height: 50px;
+  border-radius: 50%;
+  background: rgb(251 243 226 / 0.92);
+  box-shadow: 0 3px 8px rgb(58 42 28 / 0.3);
+}
+
+.tc-btn {
+  position: absolute;
+  pointer-events: auto;
+  touch-action: none;
+  border: none;
+  border-radius: 50%;
+  background: rgb(251 243 226 / 0.88);
+  color: #3a2a1c;
+  box-shadow:
+    0 4px 0 rgb(58 42 28 / 0.25),
+    0 6px 14px rgb(58 42 28 / 0.25);
+  font-size: 34px;
+  line-height: 1;
+  display: grid;
+  place-items: center;
+  padding: 0;
+  transition: transform 60ms ease-out;
+  -webkit-tap-highlight-color: transparent;
+}
+.tc-btn.down {
+  transform: translateY(3px) scale(0.95);
+  background: #fce489;
+}
+
+.tc-jump {
+  width: 112px;
+  height: 112px;
+  right: max(28px, env(safe-area-inset-right));
+  bottom: max(28px, env(safe-area-inset-bottom));
+}
+.tc-interact {
+  width: 88px;
+  height: 88px;
+  right: calc(max(28px, env(safe-area-inset-right)) + 128px);
+  bottom: calc(max(28px, env(safe-area-inset-bottom)) + 8px);
+}
+.tc-lantern {
+  width: 88px;
+  height: 88px;
+  right: calc(max(28px, env(safe-area-inset-right)) + 12px);
+  bottom: calc(max(28px, env(safe-area-inset-bottom)) + 128px);
+}

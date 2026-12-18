@@ -13,12 +13,12 @@ URL overrides: `?tex=1024|2048` (texture set), `?dpr=1.5` (pixel-ratio cap).
 
 ## Asset pipeline
 
-| Script | What it does |
-|---|---|
+| Script                    | What it does                                                                                         |
+| ------------------------- | ---------------------------------------------------------------------------------------------------- |
 | `npm run assets:textures` | Removes the watermark from `art/tex_*.png`, derives normal + roughness maps → `assets-src/textures/` |
-| `npm run assets:ktx2` | Encodes those to KTX2 → `public/textures/{1024,2048}/` (~6 min) |
-| `npm run assets:palette` | Samples concept colours → `assets-src/palette-samples.json`, `art/compare/palette-swatches.png` |
-| `npm run assets:basis` | Copies the Basis transcoder into `public/basis/` (re-run after upgrading three) |
+| `npm run assets:ktx2`     | Encodes those to KTX2 → `public/textures/{1024,2048}/` (~6 min)                                      |
+| `npm run assets:palette`  | Samples concept colours → `assets-src/palette-samples.json`, `art/compare/palette-swatches.png`      |
+| `npm run assets:basis`    | Copies the Basis transcoder into `public/basis/` (re-run after upgrading three)                      |
 
 ## Deploy
 

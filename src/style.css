@@ -34,4 +34,6 @@ body {
     sans-serif;
   white-space: pre;
   pointer-events: none;
+  display: none;
+  z-index: 30;
 }

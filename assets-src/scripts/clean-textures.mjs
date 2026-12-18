@@ -96,14 +96,23 @@ function normalMap(data, w, h, ch, strength) {
   for (let y = 0; y < h; y++) {
     for (let x = 0; x < w; x++) {
       // Sobel
-      const tl = H(x - 1, y - 1), t = H(x, y - 1), tr = H(x + 1, y - 1);
-      const l = H(x - 1, y), r = H(x + 1, y);
-      const bl = H(x - 1, y + 1), b = H(x, y + 1), br = H(x + 1, y + 1);
+      const tl = H(x - 1, y - 1),
+        t = H(x, y - 1),
+        tr = H(x + 1, y - 1);
+      const l = H(x - 1, y),
+        r = H(x + 1, y);
+      const bl = H(x - 1, y + 1),
+        b = H(x, y + 1),
+        br = H(x + 1, y + 1);
       const dx = tr + 2 * r + br - (tl + 2 * l + bl);
       const dy = bl + 2 * b + br - (tl + 2 * t + tr);
-      let nx = -dx * strength, ny = dy * strength, nz = 1;
+      let nx = -dx * strength,
+        ny = dy * strength,
+        nz = 1;
       const len = Math.hypot(nx, ny, nz);
-      nx /= len; ny /= len; nz /= len;
+      nx /= len;
+      ny /= len;
+      nz /= len;
       const o = (y * w + x) * 3;
       out[o] = Math.round((nx * 0.5 + 0.5) * 255);
       out[o + 1] = Math.round((ny * 0.5 + 0.5) * 255);
@@ -126,7 +135,10 @@ function roughnessMap(data, w, h, ch, [lo, hi]) {
 async function writeSizes(buf, w, h, channels, base) {
   const img = () => sharp(buf, { raw: { width: w, height: h, channels } });
   await img().png({ compressionLevel: 9 }).toFile(`${base}_2048.png`);
-  await img().resize(1024, 1024, { kernel: 'lanczos3' }).png({ compressionLevel: 9 }).toFile(`${base}_1024.png`);
+  await img()
+    .resize(1024, 1024, { kernel: 'lanczos3' })
+    .png({ compressionLevel: 9 })
+    .toFile(`${base}_1024.png`);
 }
 
 await mkdir(OUT, { recursive: true });
@@ -140,7 +152,19 @@ for (const [name, cfg] of Object.entries(TEXTURES)) {
 
   const albedo = removeWatermark(data, w, h, ch);
   await writeSizes(albedo, w, h, ch, path.join(OUT, `${name}_albedo`));
-  await writeSizes(normalMap(albedo, w, h, ch, cfg.normalStrength), w, h, 3, path.join(OUT, `${name}_normal`));
-  await writeSizes(roughnessMap(albedo, w, h, ch, cfg.roughness), w, h, 1, path.join(OUT, `${name}_rough`));
+  await writeSizes(
+    normalMap(albedo, w, h, ch, cfg.normalStrength),
+    w,
+    h,
+    3,
+    path.join(OUT, `${name}_normal`),
+  );
+  await writeSizes(
+    roughnessMap(albedo, w, h, ch, cfg.roughness),
+    w,
+    h,
+    1,
+    path.join(OUT, `${name}_rough`),
+  );
   console.log(`✓ ${name}`);
 }
