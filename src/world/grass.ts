@@ -19,14 +19,24 @@ import {
   PORCH,
   ROOT_HOLLOW,
   SNAIL_SPOT,
+  TUNNEL_POT,
   STAIRS,
   streamDistance,
   streamWidthAt,
   TREE,
   WORLD,
 } from './layout';
-import { STARS, TRAILS } from '../content/world';
 import { groundMask, pathDistance } from './terrain';
+import { CRITTERS } from '../content/critters';
+import { DROP_OFFS, ITEMS, LAMPS, STARS, TRAILS } from '../content/world';
+
+/** Clear patches (tall grass radius) so critters, lamps and quest items stay in sight. */
+const CLEARINGS: readonly { x: number; z: number; r: number; carpet: boolean }[] = [
+  ...CRITTERS.map((c) => ({ x: c.x, z: c.z, r: 6.5, carpet: true })),
+  ...LAMPS.map((l) => ({ x: l.x, z: l.z, r: 3, carpet: false })),
+  ...ITEMS.map((i) => ({ x: i.home.x, z: i.home.z, r: 2.5, carpet: false })),
+  ...DROP_OFFS.map((d) => ({ x: d.x, z: d.z, r: 3, carpet: false })),
+];
 
 export const grassUniforms = {
   uTime: { value: 0 },
@@ -38,16 +48,17 @@ export const grassUniforms = {
 
 /** GLSL: 0 for a blade on the camera→focus line (or right at the camera), 1 elsewhere. */
 const clearViewChunk = /* glsl */ `
-  float tt_clearView(vec2 p) {
+  // w: how wide the cleared lane is (big tall-grass blades need more room than the carpet).
+  float tt_clearView(vec2 p, float w) {
     vec2 c = cameraPosition.xz;
     vec2 d = uFocus - c;
     float len2 = max(dot(d, d), 1e-4);
     float t = clamp(dot(p - c, d) / len2, 0.0, 1.0);
     float off = length(p - (c + d * t));
     // Only the part of the line before her (t < ~0.9), widest near the camera.
-    float lane = smoothstep(0.6, 1.6, off / mix(1.0, 0.5, t));
+    float lane = smoothstep(0.6 * w, 1.6 * w, off / mix(1.0, 0.5, t));
     float before = smoothstep(0.95, 0.8, t);
-    float nearCam = smoothstep(1.0, 3.0, length(p - c));
+    float nearCam = smoothstep(1.0 * w, 3.0 * w, length(p - c));
     return min(nearCam, max(lane, 1.0 - before));
   }
 `;
@@ -93,7 +104,7 @@ function patchTall(mat: THREE.Material, withLight: boolean) {
         {
           // Blades right in front of the camera shrink away so they never hide her.
           vec3 base = (modelMatrix * instanceMatrix * vec4(0.0, 0.0, 0.0, 1.0)).xyz;
-          transformed *= max(0.02, tt_clearView(base.xz));
+          transformed *= max(0.02, tt_clearView(base.xz, 2.4));
         }
         #endif`,
       )
@@ -194,6 +205,12 @@ function polylineDistance(x: number, z: number, pts: readonly [number, number][]
   return best;
 }
 
+/** Inside the tipped-over pot (plus a margin). */
+function inTunnel(x: number, z: number, margin: number): boolean {
+  const T = TUNNEL_POT;
+  return Math.abs(x - T.x) < T.length / 2 + margin && Math.abs(z - T.z) < T.radius + margin;
+}
+
 function blockedTall(x: number, z: number): boolean {
   if (streamDistance(x, z) < WORLD.channelOuter * streamWidthAt(z) + 0.5) return true;
   if (pathDistance(x, z) < 4) return true;
@@ -203,6 +220,8 @@ function blockedTall(x: number, z: number): boolean {
     return true;
   if (Math.hypot(x - SNAIL_SPOT.x - 3, z - SNAIL_SPOT.z) < 10) return true;
   if (STARS.some((st) => Math.hypot(x - st.x, z - st.z) < 2.5)) return true;
+  if (CLEARINGS.some((c) => Math.hypot(x - c.x, z - c.z) < c.r)) return true;
+  if (inTunnel(x, z, 1.5)) return true;
   if (TRAILS.some((t) => polylineDistance(x, z, t.points) < 3)) return true;
   if (Math.hypot(x - TREE.x, z - TREE.z) < TREE.radius + 2) return true;
   if (x > PORCH.xMin - 6 && x < PORCH.xMax + 6 && z > PORCH.zMin - 4 && z < PORCH.zMax + 16)
@@ -346,7 +365,12 @@ function bakeGroundTexture(): THREE.DataTexture {
       // Bare soil inside the root hollow; a clearing around Mr. Snail.
       const H = ROOT_HOLLOW;
       if (Math.abs(x - H.x) < H.depth / 2 + 0.5 && Math.abs(z - H.z) < H.width / 2 + 0.5) d = 0;
+      if (inTunnel(x, z, 0)) d = 0;
       d *= smooth01(Math.hypot(x - SNAIL_SPOT.x - 3, z - SNAIL_SPOT.z + 1), 8, 14);
+      // Short lawn around the other critters.
+      for (const c of CLEARINGS) {
+        if (c.carpet) d *= 0.08 + 0.92 * smooth01(Math.hypot(x - c.x, z - c.z), 3, 7);
+      }
       // Short, sparse moss along footprint trails so the prints show.
       for (const t of TRAILS) d *= 0.25 + 0.75 * smooth01(polylineDistance(x, z, t.points), 0.8, 2);
       // Patchy coverage.
@@ -477,7 +501,7 @@ export function createCarpet(count: number, tile = 64): Carpet {
         float dist = length(wp - uCenter);
         float fade = smoothstep(uTile * 0.5, uTile * 0.5 - 10.0, dist);
         float present = step(aRand.x, g.g);
-        float s = present * fade * tt_clearView(wp) * (0.55 + aRand.y * 0.9);
+        float s = present * fade * tt_clearView(wp, 1.0) * (0.55 + aRand.y * 0.9);
         float a = aRand.z * 6.2832;
         float ca = cos(a);
         float sa = sin(a);

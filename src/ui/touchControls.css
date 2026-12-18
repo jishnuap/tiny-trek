@@ -95,3 +95,8 @@
   right: calc(max(28px, env(safe-area-inset-right)) + 12px);
   bottom: calc(max(28px, env(safe-area-inset-bottom)) + 128px);
 }
+
+/* No lantern yet (before she takes it off its hook). */
+.tt-no-lantern .tc-lantern {
+  display: none;
+}

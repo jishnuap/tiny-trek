@@ -88,6 +88,7 @@ export function parseSave(text: string | null): SaveData | null {
       done: strings(q.done),
       flags: strings(q.flags),
       lit: strings(q.lit),
+      given: strings(q.given),
     },
     stars: strings(o.stars),
     revealed: strings(o.revealed),

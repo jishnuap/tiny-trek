@@ -34,6 +34,8 @@ interface Item {
   vel: THREE.Vector3;
   falling: boolean;
   revealed: boolean;
+  /** False while a quest-bound item isn't in play (see ItemDef.quest). */
+  available: boolean;
   spin: number;
   /** Hand-over flight. */
   flight?: { from: THREE.Vector3; t: number };
@@ -93,10 +95,11 @@ export class CarrySystem {
       vel: new THREE.Vector3(),
       falling: false,
       revealed: !def.needsLight,
+      available: !def.quest,
       spin: Math.random() * Math.PI * 2,
     };
     object.position.copy(item.pos);
-    object.visible = item.revealed;
+    object.visible = item.revealed && item.available;
     this.scene.add(object);
     this.items.set(def.id, item);
     this.interaction.add({
@@ -105,7 +108,9 @@ export class CarrySystem {
       radius: 1.8,
       promptHeight: 1.0,
       icon: () =>
-        item.state === 'world' && item.revealed && !item.falling && !this.carried ? def.icon : null,
+        item.state === 'world' && item.revealed && item.available && !item.falling && !this.carried
+          ? def.icon
+          : null,
       action: () => this.pickUp(item),
     });
     if (def.needsLight) this.watchLight(item);
@@ -117,7 +122,7 @@ export class CarrySystem {
       position: item.pos,
       onLit: () => {
         item.revealed = true;
-        item.object.visible = true;
+        item.object.visible = item.available && item.state !== 'placed';
         this.sparkles.burst(item.pos.clone().setY(item.pos.y + 0.4), 18, '#cfe9ff');
         this.bus.emit('revealed', { id: `item:${item.def.id}` });
       },
@@ -132,8 +137,60 @@ export class CarrySystem {
     }
   }
 
+  /**
+   * Quest-bound items exist only while their quest is on (gameplay decides). Unavailable
+   * items in the world are hidden and can't be picked up.
+   */
+  setAvailable(id: string, available: boolean): void {
+    const item = this.items.get(id);
+    if (!item || item.available === available) return;
+    item.available = available;
+    if (item.state === 'world') item.object.visible = available && item.revealed;
+  }
+
+  /** Where an item lies, if it's on the ground and can be seen (for hint sparkles). */
+  groundPos(id: string): THREE.Vector3 | null {
+    const item = this.items.get(id);
+    if (!item || item.state !== 'world' || !item.revealed || !item.available) return null;
+    return item.pos;
+  }
+
+  /**
+   * An item she dropped somewhere (away from where it started, out of reach of her) pops back
+   * next to her. Used when she asks the critter who wants it, so nothing is lost on a ledge.
+   */
+  recall(id: string): boolean {
+    const item = this.items.get(id);
+    if (!item || item.state !== 'world' || !item.revealed || !item.available) return false;
+    const h = item.def.home;
+    const homeY = h.y ?? heightAt(h.x, h.z);
+    const moved = item.pos.distanceTo(new THREE.Vector3(h.x, homeY, h.z)) > 3;
+    if (!moved || item.pos.distanceTo(this.host.feet) < 12) return false;
+    this.sendHome(item);
+    return true;
+  }
+
+  /** Hides a placed item for good (e.g. Clementine once she's wrapped in her cocoon). */
+  setHidden(id: string, hidden: boolean): void {
+    const item = this.items.get(id);
+    if (item && item.state === 'placed') item.object.visible = !hidden && !item.def.vanish;
+  }
+
+  /** Puts an item straight into her hands (e.g. a critter climbing on), wherever it was. */
+  take(id: string): void {
+    const item = this.items.get(id);
+    if (!item || item.state === 'carried') return;
+    if (this.carried) this.drop();
+    if (item.object.parent !== this.scene) this.scene.add(item.object);
+    item.available = true;
+    item.revealed = true;
+    item.state = 'world';
+    item.object.visible = true;
+    this.pickUp(item);
+  }
+
   private pickUp(item: Item): void {
-    if (this.carried || item.state !== 'world') return;
+    if (this.carried || item.state !== 'world' || !item.available) return;
     item.state = 'carried';
     item.falling = false;
     this.carried = item;
@@ -185,9 +242,11 @@ export class CarrySystem {
     item.state = 'placed';
     item.target = target;
     item.falling = false;
-    item.object.visible = true;
+    // Kept items (planks, dots) disappear into the critter; worn ones sit on the anchor.
+    item.object.visible = !item.def.vanish;
     item.object.position.set(0, 0, 0);
     item.object.rotation.set(0, 0, 0);
+    item.object.scale.setScalar(1);
     const anchor = this.anchors.get(target);
     if (anchor) anchor.add(item.object);
     else item.object.visible = false;
@@ -204,7 +263,10 @@ export class CarrySystem {
         const out = this.present * 0.55;
         item.object.position.set(
           this.host.feet.x + Math.sin(f) * out,
-          this.host.feet.y + HOLD_HEIGHT - this.present * 0.45 + Math.sin(time * 6) * 0.03,
+          this.host.feet.y +
+            (item.def.holdHeight ?? HOLD_HEIGHT) -
+            this.present * 0.45 +
+            Math.sin(time * 6) * 0.03,
           this.host.feet.z + Math.cos(f) * out,
         );
         item.object.rotation.set(0, f, 0);
@@ -344,7 +406,7 @@ export class CarrySystem {
       item.state = 'world';
       item.target = undefined;
       if (s?.at === 'world') item.pos.set(...s.pos);
-      item.object.visible = item.revealed;
+      item.object.visible = item.revealed && item.available;
       item.object.scale.setScalar(1);
       // Let it settle onto the ground (and go home if it would land in the water).
       item.falling = s?.at === 'world';

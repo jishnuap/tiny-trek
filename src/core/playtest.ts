@@ -6,6 +6,7 @@
 import type { Player } from '../player/player';
 import type { FollowCamera } from '../player/camera';
 import type { Gameplay } from '../systems/gameplay';
+import { heightAt } from '../world/layout';
 
 export function playtestHelpers(h: {
   run(seconds: number): void;
@@ -31,20 +32,19 @@ export function playtestHelpers(h: {
       key(code, 'keyup');
     },
     /** Puts her on the ground at (x, z) facing `facing`, camera behind her. */
-    go(x: number, z: number, facing: number) {
-      h.player.teleport(x, 0, z, facing);
+    go(x: number, z: number, facing: number, y?: number) {
+      h.player.teleport(x, y ?? heightAt(x, z) + 0.05, z, facing);
       h.run(0.05);
-      h.player.teleport(x, h.player.position.y, z, facing);
       h.follow.snap(h.player.position, facing);
       h.run(0.6);
     },
     /** Stands her `dist` in front of a critter, facing it. */
-    toCritter(id: 'snail', dist = 1.2) {
-      const s = h.gameplay.snail;
-      const f = s.root.rotation.y;
-      const tp = s.talkPoint;
-      pt.go(tp.x + Math.sin(f) * dist, tp.z + Math.cos(f) * dist, f + Math.PI);
-      void id;
+    toCritter(id: string, dist = 1.2) {
+      const s = h.gameplay.critter(id)!;
+      const f = s.spec.facing;
+      const p = s.root.position;
+      const d = s.spec.radius + 0.4 + dist;
+      pt.go(p.x + Math.sin(f) * d, p.z + Math.cos(f) * d, f + Math.PI);
     },
     /** Taps through the open conversation. */
     talkAll() {

@@ -48,6 +48,8 @@ export class Player {
   grounded = false;
   private facing = 0;
   lanternOn = false;
+  /** False until she takes the lantern off its hook (quest 0). */
+  hasLantern = true;
   events: PlayerEvents = {};
 
   private readonly probe = new THREE.Vector3();
@@ -86,7 +88,7 @@ export class Player {
   fixedUpdate(dt: number, input: InputFrame, cameraYaw: number): void {
     this.prevPosition.copy(this.position);
 
-    if (input.lanternPressed) {
+    if (input.lanternPressed && this.hasLantern) {
       this.lanternOn = !this.lanternOn;
       this.avatar.setLantern(this.lanternOn);
     }
@@ -123,6 +125,7 @@ export class Player {
       this.avatar.kick(jumped === 'ground' ? 3.2 : 2.4);
       this.avatar.onJump();
       this.events.jump?.(jumped);
+      if (jumped === 'air') this.avatar.flap();
     }
     const vy = this.vertical.vy;
 

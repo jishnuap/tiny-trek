@@ -590,11 +590,4 @@ function buildPotPeaks(b: StaticBuilder): void {
   geo.rotateZ(-Math.PI / 2);
   geo.translate(x - length / 2, PLATEAU.height + radius - 0.4, z);
   b.trimesh(geo, { color: palette.terracotta });
-  // Glowworm placeholder deep inside.
-  b.sphere([x - length / 2 + 2, PLATEAU.height + 1, z], 0.5, {
-    color: '#c8f08a',
-    emissive: '#a8e060',
-    collider: false,
-    castShadow: false,
-  });
 }

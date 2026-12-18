@@ -32,6 +32,8 @@ export class FollowCamera {
   private readonly ahead = new THREE.Vector3();
   private readonly tmpDir = new THREE.Vector3();
   enabled = true;
+  /** While set (e.g. in a conversation), the camera swings round to this yaw. */
+  holdYaw: number | null = null;
 
   constructor(aspect: number) {
     this.camera = new THREE.PerspectiveCamera(cameraTuning.fov, aspect, 0.1, 900);
@@ -59,6 +61,10 @@ export class FollowCamera {
     // Manual orbit.
     this.yaw -= input.lookX;
     this.pitch = THREE.MathUtils.clamp(this.pitch + input.lookY, t.minPitch, t.maxPitch);
+
+    if (this.holdYaw !== null) {
+      this.yaw = lerpAngle(this.yaw, this.holdYaw, 1 - Math.exp(-2.5 * dt));
+    }
 
     // Auto-recenter behind the direction of travel (not when running at the camera).
     const hSpeed = Math.hypot(velocity.x, velocity.z);

@@ -111,6 +111,11 @@
   opacity: 1;
   transform: translate(-50%, 0) scale(1);
 }
+/* While someone is talking, the bubble owns the top: banners show lower down. */
+.tt-modal .tt-banner {
+  top: auto;
+  bottom: 16%;
+}
 
 /* ── world-anchored markers: interact prompt, quest "!" ── */
 .tt-marker {

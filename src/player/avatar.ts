@@ -95,6 +95,10 @@ export class Avatar {
   private landTimer = 0;
   private idleTimer = 0;
   private emote: Emote | null = null;
+  private hasLantern = true;
+  private wings: THREE.Group | null = null;
+  private flapT = 1;
+  private clock = 0;
   private emoteTimer = 0;
   private lastYaw = 0;
   private lean = 0;
@@ -188,7 +192,39 @@ export class Avatar {
     this.model = model;
     this.body.add(model);
     this.setLantern(this.lanternOn);
+    this.setHasLantern(this.hasLantern);
     this.ready = true;
+  }
+
+  /** Without the lantern (before she takes it off its hook) the jar is hidden. */
+  setHasLantern(has: boolean): void {
+    this.hasLantern = has;
+    if (this.jarPivot) this.jarPivot.visible = has;
+  }
+
+  /** Bumble's spare wings on her back (double jump). */
+  setWings(on: boolean): void {
+    if (on && !this.wings) {
+      this.wings = makeWings();
+      this.wings.position.set(0, 0.6, -0.24);
+      this.body.add(this.wings);
+    }
+    if (this.wings) this.wings.visible = on;
+  }
+
+  /** A quick flutter (the double jump). */
+  flap(): void {
+    this.flapT = 0;
+  }
+
+  private updateWings(dt: number, time: number): void {
+    const w = this.wings;
+    if (!w?.visible) return;
+    this.flapT = Math.min(1, this.flapT + dt / 0.5);
+    const fast = 1 - this.flapT;
+    const a = 0.25 + Math.sin(time * (3 + fast * 40)) * (0.12 + fast * 0.5);
+    w.children[0].rotation.y = a;
+    w.children[1].rotation.y = -a;
   }
 
   setLantern(on: boolean): void {
@@ -250,6 +286,8 @@ export class Avatar {
     this.root.updateMatrixWorld(true);
     this.updateHead(dt);
     this.updateLantern(dt);
+    this.clock += dt;
+    this.updateWings(dt, this.clock);
   }
 
   private updateLean(dt: number, speed: number): void {
@@ -412,4 +450,34 @@ export class Avatar {
   get object(): THREE.Object3D | undefined {
     return this.model;
   }
+}
+
+/** Two translucent bee wings, hinged at her back (+x right, +y up, -z behind her). */
+function makeWings(): THREE.Group {
+  const g = new THREE.Group();
+  const shape = new THREE.Shape();
+  shape.moveTo(0, 0);
+  shape.bezierCurveTo(0.12, 0.28, 0.42, 0.34, 0.48, 0.16);
+  shape.bezierCurveTo(0.52, 0.02, 0.3, -0.1, 0, 0);
+  const geo = new THREE.ShapeGeometry(shape, 12);
+  const mat = new THREE.MeshStandardMaterial({
+    color: '#eaf6ff',
+    emissive: '#bfe6ff',
+    emissiveIntensity: 0.25,
+    transparent: true,
+    opacity: 0.6,
+    roughness: 0.2,
+    side: THREE.DoubleSide,
+    depthWrite: false,
+  });
+  for (const side of [1, -1]) {
+    const hinge = new THREE.Group();
+    const m = new THREE.Mesh(geo, mat);
+    // Wing plane faces backwards; mirror for the left wing.
+    m.scale.x = side;
+    m.rotation.x = -0.2;
+    hinge.add(m);
+    g.add(hinge);
+  }
+  return g;
 }

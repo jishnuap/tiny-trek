@@ -22,7 +22,7 @@ describe('save', () => {
   it('round-trips a save through storage', () => {
     const slot = new SaveSlot(new MemoryStorage());
     expect(slot.load()).toBeNull();
-    const q = new QuestEngine(QUESTS);
+    const q = new QuestEngine(QUESTS, { done: ['wakeUp'] });
     q.handle({ type: 'talk', npc: 'snail' });
     const data = {
       ...newSave(player),

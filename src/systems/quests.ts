@@ -10,6 +10,8 @@ export type Step =
   | { kind: 'talk'; npc: string }
   | { kind: 'pickup'; item: string }
   | { kind: 'bring'; item: string; to: string }
+  /** Several items handed to the same critter, in any order. */
+  | { kind: 'bringAll'; items: readonly string[]; to: string }
   | { kind: 'light'; lamps: readonly string[] }
   | { kind: 'reach'; spot: string };
 
@@ -51,6 +53,8 @@ export interface QuestState {
   flags: string[];
   /** Lamps lit so far (kept even across quests: a lit lamp stays lit). */
   lit: string[];
+  /** Items handed over so far, as `item>npc` (for bringAll steps). */
+  given: string[];
 }
 
 export type QuestUpdate =
@@ -60,7 +64,7 @@ export type QuestUpdate =
   | { type: 'flag'; flag: string };
 
 export function emptyQuestState(): QuestState {
-  return { active: {}, done: [], flags: [], lit: [] };
+  return { active: {}, done: [], flags: [], lit: [], given: [] };
 }
 
 export class QuestEngine {
@@ -69,7 +73,8 @@ export class QuestEngine {
 
   constructor(
     readonly quests: readonly QuestDef[],
-    state: QuestState = emptyQuestState(),
+    /** Missing fields (older saves) are filled in. */
+    state: Partial<QuestState> = emptyQuestState(),
   ) {
     for (const q of quests) {
       if (this.byId.has(q.id)) throw new Error(`Duplicate quest id: ${q.id}`);
@@ -146,6 +151,10 @@ export class QuestEngine {
     if (event.type === 'lamp' && !this.state.lit.includes(event.lamp)) {
       this.state.lit.push(event.lamp);
     }
+    if (event.type === 'deliver') {
+      const key = `${event.item}>${event.to}`;
+      if (!this.state.given.includes(key)) this.state.given.push(key);
+    }
     // Talking to a giver starts their quest (and completes its first step).
     if (event.type === 'talk') {
       const q = this.offeredBy(event.npc);
@@ -188,6 +197,23 @@ export class QuestEngine {
     return [{ type: 'flag', flag }];
   }
 
+  /**
+   * How far the current step of a quest has got, for steps made of several parts
+   * (bring several items, light several lamps): e.g. { done: 1, total: 3 }.
+   */
+  progress(id: string): { done: number; total: number } | null {
+    const step = this.currentStep(id)?.step;
+    if (step?.kind === 'bringAll') {
+      const done = step.items.filter((i) => this.state.given.includes(`${i}>${step.to}`)).length;
+      return { done, total: step.items.length };
+    }
+    if (step?.kind === 'light' && step.lamps.length > 1) {
+      const done = step.lamps.filter((l) => this.state.lit.includes(l)).length;
+      return { done, total: step.lamps.length };
+    }
+    return null;
+  }
+
   /** A deep copy suitable for saving. */
   snapshot(): QuestState {
     return structuredClone(this.state);
@@ -206,6 +232,8 @@ function matches(step: Step, e: QuestEvent, state: QuestState): boolean {
       return e.type === 'pickup' && e.item === step.item;
     case 'bring':
       return e.type === 'deliver' && e.item === step.item && e.to === step.to;
+    case 'bringAll':
+      return allGiven(step, state);
     case 'reach':
       return e.type === 'reach' && e.spot === step.spot;
     case 'light':
@@ -214,13 +242,18 @@ function matches(step: Step, e: QuestEvent, state: QuestState): boolean {
 }
 
 /** Steps that can already be complete the moment they become current. */
+function allGiven(step: { items: readonly string[]; to: string }, state: QuestState): boolean {
+  return step.items.every((i) => state.given.includes(`${i}>${step.to}`));
+}
+
 function isSatisfiedNow(step: Step, state: QuestState, ctx: QuestContext): boolean {
   if (step.kind === 'pickup') return ctx.held === step.item;
+  if (step.kind === 'bringAll') return allGiven(step, state);
   return step.kind === 'light' && step.lamps.every((l) => state.lit.includes(l));
 }
 
 /** Drops unknown quests and out-of-range steps (e.g. a save from an older content version). */
-function sanitize(s: QuestState, byId: Map<string, QuestDef>): QuestState {
+function sanitize(s: Partial<QuestState>, byId: Map<string, QuestDef>): QuestState {
   const strings = (a: unknown) =>
     Array.isArray(a) ? [...new Set(a.filter((x): x is string => typeof x === 'string'))] : [];
   const active: Record<string, number> = {};
@@ -232,5 +265,11 @@ function sanitize(s: QuestState, byId: Map<string, QuestDef>): QuestState {
   }
   const done = strings(s?.done).filter((id) => byId.has(id));
   for (const id of done) delete active[id];
-  return { active, done, flags: strings(s?.flags), lit: strings(s?.lit) };
+  return {
+    active,
+    done,
+    flags: strings(s?.flags),
+    lit: strings(s?.lit),
+    given: strings(s?.given),
+  };
 }

@@ -14,6 +14,9 @@ const LAMPS: QuestDef = {
   ],
   rewardFlags: ['wings'],
 };
+/** The real quests, with the wake-up quest already done (she has her lantern). */
+const awake = () => new QuestEngine(QUESTS, { done: ['wakeUp'], flags: ['awake'] });
+
 const INTRO: QuestDef = {
   id: 'intro',
   title: 'Intro',
@@ -22,7 +25,7 @@ const INTRO: QuestDef = {
 
 describe('QuestEngine', () => {
   it('starts a quest by talking to its giver and completes the first step', () => {
-    const q = new QuestEngine(QUESTS);
+    const q = awake();
     expect(q.isAvailable('spectacles')).toBe(true);
     const out = q.handle({ type: 'talk', npc: 'snail' });
     expect(out).toEqual([
@@ -33,7 +36,7 @@ describe('QuestEngine', () => {
   });
 
   it('ignores events for steps that are not current', () => {
-    const q = new QuestEngine(QUESTS);
+    const q = awake();
     q.handle({ type: 'talk', npc: 'snail' });
     expect(q.handle({ type: 'deliver', item: 'spectacles', to: 'snail' })).toEqual([]);
     expect(q.handle({ type: 'pickup', item: 'acorn' })).toEqual([]);
@@ -41,7 +44,7 @@ describe('QuestEngine', () => {
   });
 
   it('runs the spectacles quest to the end and sets its reward flag', () => {
-    const q = new QuestEngine(QUESTS);
+    const q = awake();
     q.handle({ type: 'talk', npc: 'snail' });
     q.handle({ type: 'pickup', item: 'spectacles' });
     const out = q.handle({ type: 'deliver', item: 'spectacles', to: 'snail' });
@@ -78,7 +81,7 @@ describe('QuestEngine', () => {
   });
 
   it('counts a pickup step as done when the item is already held', () => {
-    const q = new QuestEngine(QUESTS);
+    const q = awake();
     const out = q.handle({ type: 'talk', npc: 'snail' }, { held: 'spectacles' });
     expect(out.at(-1)).toEqual({ type: 'step', quest: 'spectacles', step: 2 });
     expect(q.currentStep('spectacles')?.step.kind).toBe('bring');
@@ -96,7 +99,7 @@ describe('QuestEngine', () => {
   });
 
   it('restores from a snapshot and drops unknown or out-of-range entries', () => {
-    const q = new QuestEngine(QUESTS);
+    const q = awake();
     q.handle({ type: 'talk', npc: 'snail' });
     const snap = q.snapshot();
     const r = new QuestEngine(QUESTS, snap);
@@ -134,7 +137,7 @@ describe('Mr. Snail dialogue', () => {
   });
 
   it('offers the quest first, then hints, then thanks when given the spectacles', () => {
-    const q = new QuestEngine(QUESTS);
+    const q = awake();
     const intro = NPCS.snail.talk(ctx(q));
     expect(intro.events).toEqual([{ type: 'talk', npc: 'snail' }]);
     q.handle(intro.events![0]);
@@ -152,7 +155,7 @@ describe('Mr. Snail dialogue', () => {
   });
 
   it('finishes in one go if she brings the spectacles before being asked', () => {
-    const q = new QuestEngine(QUESTS);
+    const q = awake();
     q.handle({ type: 'pickup', item: 'spectacles' }); // quest not started: ignored
     const c = NPCS.snail.talk(ctx(q, 'spectacles'));
     expect(c.give).toBe('spectacles');
@@ -161,7 +164,7 @@ describe('Mr. Snail dialogue', () => {
   });
 
   it('asks for the spectacles when she found them but is not holding them', () => {
-    const q = new QuestEngine(QUESTS);
+    const q = awake();
     q.handle({ type: 'talk', npc: 'snail' });
     q.handle({ type: 'pickup', item: 'spectacles' });
     const c = NPCS.snail.talk(ctx(q));
@@ -171,7 +174,7 @@ describe('Mr. Snail dialogue', () => {
 
   it('keeps every bubble short', () => {
     for (const npc of Object.values(NPCS)) {
-      const q = new QuestEngine(QUESTS);
+      const q = awake();
       for (const c of [npc.talk(ctx(q)), npc.talk(ctx(q, 'acorn')), npc.talk(ctx(q, null, true))]) {
         expect(c.lines.length).toBeLessThanOrEqual(3);
         for (const l of c.lines) expect(l.text.split(/\s+/).length).toBeLessThanOrEqual(12);

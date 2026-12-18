@@ -19,6 +19,7 @@ import {
 } from '../render/shots';
 import { TextureLibrary } from '../render/textures';
 import { Gameplay } from '../systems/gameplay';
+import { loadCritterModels } from '../world/critters/models';
 import { showTitle } from '../ui/title';
 import { mountTouchControls, shouldShowTouchControls } from '../ui/touchControls';
 import { createStreamArt } from '../world/areas/stream';
@@ -99,10 +100,13 @@ export async function startGame(canvas: HTMLCanvasElement): Promise<void> {
   };
   respawn.onRespawn = () => follow.snap(player.position, player.facingAngle);
 
+  await loadCritterModels();
   const gameplay = new Gameplay({
     scene,
     physics,
     player,
+    setBridgeFixed: (fixed) => graybox.handles.setBridgeFixed(fixed),
+    frameTalk: (yaw) => (follow.holdYaw = yaw),
     camera: () => activeCamera,
     place(x, y, z, facing) {
       player.teleport(x, y, z, facing);
