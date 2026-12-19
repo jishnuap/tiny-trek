@@ -69,7 +69,8 @@ export const CRITTERS: readonly CritterSpec[] = [
     // Deep in the tipped pot, facing its open (+x) end.
     x: TUNNEL_POT.x - TUNNEL_POT.length / 2 + 2.5,
     z: TUNNEL_POT.z,
-    y: PLATEAU.height,
+    // The pot narrows towards the back, so its earthy floor is higher here than at the mouth.
+    y: PLATEAU.height + 0.53,
     facing: Math.PI / 2,
     radius: 0.45,
     quirk: 'glow',

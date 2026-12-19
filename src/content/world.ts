@@ -72,8 +72,9 @@ export const STARS: readonly StarDef[] = [
   {
     id: 'tunnel',
     x: TUNNEL_POT.x - TUNNEL_POT.length / 2 + 2,
-    z: TUNNEL_POT.z + 2.2,
-    y: PLATEAU.height + 0.9,
+    z: TUNNEL_POT.z + 1.6,
+    // The pot's curved side is about 0.95 up here.
+    y: PLATEAU.height + 1.75,
     hidden: true,
   },
 ];
