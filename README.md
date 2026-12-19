@@ -1,6 +1,7 @@
 # Tiny Trek
 
-A cozy 3D miniature backyard adventure for iPad. See [PLAN.md](PLAN.md).
+A cozy 3D miniature backyard adventure for iPad. See [PLAN.md](PLAN.md), and
+[docs/REFERENCE.md](docs/REFERENCE.md) for where everything is.
 
 ## Develop
 

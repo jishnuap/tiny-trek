@@ -266,7 +266,7 @@ export function createTerrain(
   const group = new THREE.Group();
   group.name = 'terrain';
   const cells = n - 1;
-  const chunk = 48;
+  const chunk = 84;
   const box = new THREE.Box3();
   const p = new THREE.Vector3();
   for (let cj = 0; cj < cells; cj += chunk) {

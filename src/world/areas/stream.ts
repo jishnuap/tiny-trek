@@ -18,6 +18,8 @@ import {
   createDandelion,
   createLeafRaft,
 } from '../props/plants';
+import { ITEMS } from '../../content/world';
+import { mergeStatic } from '../props/merge';
 import { createPebbles, createRock } from '../props/rocks';
 import { pathDistance } from '../terrain';
 
@@ -81,7 +83,7 @@ function createRipples(spots: { x: number; z: number; r: number }[], uTime: { va
 export interface StreamArt {
   group: THREE.Group;
   setBridgeFixed(fixed: boolean): void;
-  update(t: number): void;
+  update(t: number, camera: THREE.Camera): void;
 }
 
 /** [side (-1 west / +1 east), distance from the centreline, z, size, moss, stretch] */
@@ -135,7 +137,7 @@ export function createStreamArt(textures: TextureLibrary): StreamArt {
   });
 
   // ── pebbles on the stream bed and the bank edges ──
-  group.add(
+  const pebbles = [
     createPebbles(600, 5, (r) => {
       const z = 30 + r() * 120;
       const x = streamCenterX(z) + (r() * 2 - 1) * (WORLD.channelOuter * streamWidthAt(z) - 0.3);
@@ -144,9 +146,7 @@ export function createStreamArt(textures: TextureLibrary): StreamArt {
       const big = r() < 0.12;
       return { x, y, z, size: big ? 0.5 + r() * 0.5 : 0.25 + r() * 0.3 };
     }),
-  );
-  // Little stones scattered along the path up to the bridge.
-  group.add(
+    // Little stones scattered along the path up to the bridge.
     createPebbles(220, 6, (r) => {
       const x = BRIDGE.cx - BRIDGE.halfLength - 2 - r() * 26;
       const z = BRIDGE.z - 12 + r() * 24;
@@ -154,7 +154,8 @@ export function createStreamArt(textures: TextureLibrary): StreamArt {
       if (pd > 3.5) return null;
       return { x, y: heightAt(x, z), z, size: 0.12 + r() * 0.22 };
     }),
-  );
+  ];
+  group.add(...pebbles);
 
   // ── clover on the banks: clumps of a few plants, low to the ground ──
   const spots: { x: number; y: number; z: number; size: number; yaw: number }[] = [];
@@ -203,7 +204,11 @@ export function createStreamArt(textures: TextureLibrary): StreamArt {
       spots.push({ x, y: heightAt(x, zz), z: zz, size: 1.0 + rand() * 0.5, yaw: rand() * 6.28 });
     }
   }
-  group.add(createClovers(spots));
+  // None over a quest item: it has to be seen.
+  const clovers = createClovers(
+    spots.filter((s) => ITEMS.every((i) => Math.hypot(s.x - i.home.x, s.z - i.home.z) > 3)),
+  );
+  group.add(clovers);
 
   // ── clover pads on the water ──
   for (const [x, z] of CLOVER_PADS) {
@@ -278,10 +283,28 @@ export function createStreamArt(textures: TextureLibrary): StreamArt {
   const rippleTime = { value: 0 };
   group.add(createRipples(rippleSpots, rippleTime));
 
+  // What never moves becomes a handful of draw calls.
+  mergeStatic(group, { cell: 200, keep: new Set<THREE.Object3D>([raft, ...pads]) });
+
+  // Small things, only drawn when she's near enough to make them out.
+  const reach = (o: THREE.Object3D, far: number) => {
+    const s = new THREE.Box3().setFromObject(o).getBoundingSphere(new THREE.Sphere());
+    return { o, centre: s.center, far: far + s.radius };
+  };
+  const small = [
+    ...pebbles.map((p) => reach(p, 60)),
+    ...pads.map((p) => reach(p, 85)),
+    reach(raft, 85),
+    reach(clovers, 85),
+  ];
+
   return {
     group,
     setBridgeFixed: bridge.setFixed,
-    update(t) {
+    update(t, camera) {
+      for (const { o, centre, far } of small) {
+        o.visible = centre.distanceTo(camera.position) < far;
+      }
       rippleTime.value = t;
       raft.position.y = WORLD.waterLevel + 0.05 + Math.sin(t * 1.3) * 0.03;
       raft.rotation.z = Math.sin(t * 0.9) * 0.03;

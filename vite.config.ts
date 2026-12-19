@@ -1,6 +1,7 @@
 /// <reference types="vitest/config" />
-import { mkdirSync, writeFileSync } from 'node:fs';
-import { dirname, resolve } from 'node:path';
+import { createHash } from 'node:crypto';
+import { mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { dirname, relative, resolve, sep } from 'node:path';
 import { defineConfig, type Plugin } from 'vite';
 
 /**
@@ -8,7 +9,7 @@ import { defineConfig, type Plugin } from 'vite';
  * art/compare/. Used by the look-dev shot harness (src/render/shots.ts).
  */
 function shotSaver(): Plugin {
-  const root = resolve(__dirname, 'art/compare');
+  const root = resolve(import.meta.dirname, 'art/compare');
   return {
     name: 'tiny-trek-shot-saver',
     apply: 'serve',
@@ -36,11 +37,43 @@ function shotSaver(): Plugin {
   };
 }
 
+/**
+ * Build-only: writes dist/sw.js, the offline worker (src/pwa/sw.js) with the list of files it
+ * stores. Desktop-size textures stay out: the iPad never asks for them.
+ */
+function offlineWorker(): Plugin {
+  let outDir = '';
+  return {
+    name: 'tiny-trek-offline',
+    apply: 'build',
+    configResolved(config) {
+      outDir = resolve(config.root, config.build.outDir);
+    },
+    closeBundle() {
+      const files: Record<string, string> = {};
+      for (const e of readdirSync(outDir, { recursive: true, withFileTypes: true })) {
+        if (!e.isFile()) continue;
+        const file = resolve(e.parentPath, e.name);
+        const path = relative(outDir, file).split(sep).join('/');
+        if (path === 'sw.js' || path.startsWith('textures/2048/') || e.name.startsWith('.'))
+          continue;
+        files[path] = createHash('sha256').update(readFileSync(file)).digest('hex').slice(0, 16);
+      }
+      const worker = readFileSync(resolve(import.meta.dirname, 'src/pwa/sw.js'), 'utf8');
+      const sorted = Object.fromEntries(Object.entries(files).sort());
+      writeFileSync(
+        resolve(outDir, 'sw.js'),
+        worker.replace('__PRECACHE__', () => JSON.stringify(sorted)),
+      );
+    },
+  };
+}
+
 export default defineConfig({
   // Relative base so the build works from a GitHub Pages project path.
   base: './',
   server: { host: true },
-  plugins: [shotSaver()],
+  plugins: [shotSaver(), offlineWorker()],
   build: { target: 'es2022', chunkSizeWarningLimit: 2000 },
   test: { include: ['tests/**/*.test.ts'] },
 });

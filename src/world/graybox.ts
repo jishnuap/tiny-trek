@@ -27,6 +27,7 @@ import {
   TUNNEL_POT,
   WORLD,
 } from './layout';
+import { mergeStatic } from './props/merge';
 import { getRockMaterial, rockGeometry } from './props/rocks';
 import { createPotGeometry, POT_PROFILE_RADIUS } from './pot';
 
@@ -61,6 +62,12 @@ export class StaticBuilder {
       this.materials.set(key, m);
     }
     return m;
+  }
+
+  /** Everything is built: bake it into a few meshes. Glowing materials stay adjustable. */
+  bake(): void {
+    const plain = [...this.materials].filter(([key]) => key.endsWith('|')).map(([, m]) => m);
+    mergeStatic(this.group, { plain: new Set(plain) });
   }
 
   private finish(mesh: THREE.Mesh, o: ShapeOptions): THREE.Mesh {
@@ -218,6 +225,7 @@ export function buildGraybox(physics: Physics): { group: THREE.Group; handles: G
     b.material(palette.fairyLight, palette.fairyLight),
     b.material(palette.windowGlow, palette.windowGlow),
   ];
+  b.bake();
   return { group: b.group, handles: Object.assign(bridge, { nightLights }) };
 }
 

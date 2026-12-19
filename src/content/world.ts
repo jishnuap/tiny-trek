@@ -54,7 +54,7 @@ export const STARS: readonly StarDef[] = [
   { id: 'bridge1', x: BRIDGE.cx - 2, z: BRIDGE.z, y: BRIDGE.deckTop + 0.9, flag: 'bridgeFixed' },
   { id: 'bridge2', x: BRIDGE.cx + 2, z: BRIDGE.z, y: BRIDGE.deckTop + 0.9, flag: 'bridgeFixed' },
   { id: 'bridge3', x: BRIDGE.cx + 11, z: BRIDGE.z - 1, flag: 'bridgeFixed' },
-  // Stream: one on the far clover pad, one hidden behind the big rock.
+  // Stream: one on the far clover pad, one hidden in the grass past the big rock.
   { id: 'pad', x: CLOVER_PADS[0][0], z: CLOVER_PADS[0][1], y: WORLD.waterLevel + 1.1 },
   { id: 'rock', x: -11.5, z: 80.5, hidden: true },
   // Dottie's lucky stars, up the first mushroom steps.
@@ -84,8 +84,12 @@ export interface ItemDef {
   /** Emoji used in prompts and dialogue. */
   icon: string;
   home: { x: number; z: number; y?: number };
+  /** Where an earlier version of the game had it: saves with it still there use `home`. */
+  oldHome?: { x: number; z: number };
   /** Hidden in the dark: invisible (and can't be picked up) until the lantern lights it. */
   needsLight?: boolean;
+  /** How high it hovers over the ground while it lies in the world (default: barely). */
+  float?: number;
   /** Once handed over it disappears (the critter keeps it; it isn't worn). */
   vanish?: boolean;
   /** How high above her feet it's carried (default: just over her hat). Riders sit lower. */
@@ -110,6 +114,7 @@ export const ITEMS: readonly ItemDef[] = [
     name: 'Plank',
     icon: '🪵',
     home: { x: CLOVER_PADS[2][0], z: CLOVER_PADS[2][1], y: WORLD.waterLevel + 0.15 },
+    float: 0.45,
     vanish: true,
   },
   {
@@ -117,9 +122,19 @@ export const ITEMS: readonly ItemDef[] = [
     name: 'Plank',
     icon: '🪵',
     home: { x: streamCenterX(118) - 11, z: 118 },
+    float: 0.45,
     vanish: true,
   },
-  { id: 'plank3', name: 'Plank', icon: '🪵', home: { x: -11, z: 77.5 }, vanish: true },
+  // On the open bank right beside the big mossy rock, in sight of Pip.
+  {
+    id: 'plank3',
+    name: 'Plank',
+    icon: '🪵',
+    home: { x: -5.3, z: 80.6 },
+    oldHome: { x: -11, z: 77.5 },
+    float: 0.45,
+    vanish: true,
+  },
   // Dottie's spots, blown onto the mushroom caps.
   ...MUSHROOMS.map((m, i) => ({
     id: `dot${i + 1}`,

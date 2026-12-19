@@ -31,7 +31,7 @@ import { Dialogue } from '../ui/dialogue';
 import { Hud } from '../ui/hud';
 import { Critter } from '../world/critters/critter';
 import { critterMesh, snailGlasses } from '../world/critters/models';
-import { PORCH, SNAIL_SPOT, streamDistance, WORLD } from '../world/layout';
+import { PORCH, ROOT_HOLLOW, SNAIL_SPOT, streamDistance, WORLD } from '../world/layout';
 import { TreehouseDecor } from '../world/props/decor';
 import { PARTY_SPOTS } from '../world/props/party';
 import { Finale } from './finale';
@@ -42,6 +42,7 @@ import { Fireflies } from './fireflies';
 import { InteractionSystem } from './interaction';
 import { LanternSystem } from './lantern';
 import { QuestEngine, type QuestEvent, type QuestUpdate } from './quests';
+import { Beacons } from './beacons';
 import { Sparkles } from './sparkles';
 import { StarSystem } from './stars';
 import * as synth from '../audio/synth';
@@ -51,6 +52,10 @@ const SAFE_STREAM_DISTANCE = WORLD.channelOuter * WORLD.maxWidthScale + 1.5;
 /** Where Mr. Snail moves once he can see again: off the path, towards the east. */
 const SNAIL_HAPPY_SPOT = { x: SNAIL_SPOT.x + 6, z: SNAIL_SPOT.z - 3 };
 const DARK_FOG = new THREE.Color('#1c1626');
+/** Under the low roof of the root hollow. */
+const underHollow = (p: THREE.Vector3) =>
+  Math.abs(p.x - ROOT_HOLLOW.x) < ROOT_HOLLOW.depth / 2 &&
+  Math.abs(p.z - ROOT_HOLLOW.z) < ROOT_HOLLOW.width / 2;
 
 export interface GameplayHost {
   scene: THREE.Scene;
@@ -88,6 +93,8 @@ export class Gameplay {
   readonly hud: Hud;
   readonly dialogue = new Dialogue();
   readonly sparkles = new Sparkles();
+  private readonly beacons = new Beacons();
+  private readonly beaconAt: THREE.Vector3[] = [];
   readonly interaction = new InteractionSystem();
   readonly lantern = new LanternSystem(DARK_ZONES);
   readonly carry: CarrySystem;
@@ -128,6 +135,7 @@ export class Gameplay {
     this.hud = new Hud({ touch: host.touch, debug: host.debug });
     this.hud.setVisible(false);
     host.scene.add(this.sparkles.points);
+    host.scene.add(this.beacons.group);
     this.baseFog = host.timeOfDay.fogBase;
 
     const player = host.player;
@@ -449,16 +457,21 @@ export class Gameplay {
     const held = this.carry.carriedId;
     player.faceTowards(c.talkPoint.x, c.talkPoint.z);
     // Things she brought part of the way and left somewhere come back to her when she asks.
+    const returned: string[] = [];
+    const strayed: string[] = [];
     if (!held) {
       for (const { quest } of this.quests.activeSteps()) {
         const step = this.quests.currentStep(quest.id)?.step;
         if ((step?.kind === 'bring' || step?.kind === 'bringAll') && step.to === c.id) {
           const ids = step.kind === 'bring' ? [step.item] : step.items;
-          for (const id of ids) this.carry.recall(id);
+          for (const id of ids) {
+            if (this.carry.recall(id)) returned.push(id);
+            else if (this.carry.strayed(id)) strayed.push(id);
+          }
         }
       }
     }
-    const conv = npc.talk(this.talkContext());
+    const conv = npc.talk({ ...this.talkContext(), returned, strayed });
     player.faceTowards(c.talkPoint.x, c.talkPoint.z);
     player.avatar.lookTarget = c.headTop;
     this.hud.setPrompt(null);
@@ -766,6 +779,7 @@ export class Gameplay {
         this.stars.update(dt, time, feet, camera);
         this.checkSpots(feet);
         this.hintSparkles(dt);
+        this.updateBeacons(time, feet);
       }
       this.checkParty(dt);
       if (
@@ -847,11 +861,10 @@ export class Gameplay {
     return null;
   }
 
-  /** Every so often, a few gold sparkles over items the current quest step wants. */
-  private hintSparkles(dt: number): void {
-    this.hintTimer -= dt;
-    if (this.hintTimer > 0) return;
-    this.hintTimer = 1.4;
+  /** Ground positions of the items the current quest steps want. */
+  private wantedItems(): THREE.Vector3[] {
+    const out = this.beaconAt;
+    out.length = 0;
     for (const { quest } of this.quests.activeSteps()) {
       const step = this.quests.currentStep(quest.id)?.step;
       const ids =
@@ -862,14 +875,34 @@ export class Gameplay {
             : [];
       for (const id of ids) {
         const p = this.carry.groundPos(id);
-        if (p) this.sparkles.burst(this.tmp.copy(p).setY(p.y + 0.6), 6, '#ffe28a', 1.2);
+        if (p) out.push(p);
       }
-      if (step?.kind === 'light') {
-        for (const id of step.lamps) {
-          const lamp = this.lamps.get(id);
-          if (!lamp || this.quests.state.lit.includes(id)) continue;
-          this.sparkles.burst(lamp.object.localToWorld(this.tmp.copy(lamp.bulb)), 5, '#ffd27a', 1);
-        }
+    }
+    return out;
+  }
+
+  /** Glows over wanted items, while her hands are free to take one. */
+  private updateBeacons(time: number, feet: THREE.Vector3): void {
+    const wanted = this.wantedItems();
+    if (this.carry.carried) wanted.length = 0;
+    this.beacons.update(time, feet, wanted, underHollow);
+  }
+
+  /** Every so often, a few gold sparkles over items and lamps the current step wants. */
+  private hintSparkles(dt: number): void {
+    this.hintTimer -= dt;
+    if (this.hintTimer > 0) return;
+    this.hintTimer = 1.4;
+    for (const p of this.wantedItems()) {
+      this.sparkles.burst(this.tmp.copy(p).setY(p.y + 0.6), 6, '#ffe28a', 1.2);
+    }
+    for (const { quest } of this.quests.activeSteps()) {
+      const step = this.quests.currentStep(quest.id)?.step;
+      if (step?.kind !== 'light') continue;
+      for (const id of step.lamps) {
+        const lamp = this.lamps.get(id);
+        if (!lamp || this.quests.state.lit.includes(id)) continue;
+        this.sparkles.burst(lamp.object.localToWorld(this.tmp.copy(lamp.bulb)), 5, '#ffd27a', 1);
       }
     }
   }

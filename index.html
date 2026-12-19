@@ -15,9 +15,45 @@
     <link rel="icon" type="image/png" sizes="32x32" href="/icons/favicon-32.png" />
     <link rel="manifest" href="/manifest.webmanifest" />
     <title>Tiny Trek</title>
+    <style>
+      /* Inline, so it shows before anything else has loaded. */
+      #loading {
+        position: fixed;
+        inset: 0;
+        z-index: 50;
+        display: grid;
+        place-content: center;
+        justify-items: center;
+        background: #f7dfa6;
+        color: #7a4a28;
+        font:
+          800 24px ui-rounded,
+          'SF Pro Rounded',
+          system-ui,
+          sans-serif;
+        transition: opacity 0.45s;
+      }
+      #loading img {
+        border-radius: 30px;
+        animation: loading-bob 1.6s ease-in-out infinite;
+      }
+      #loading.done {
+        opacity: 0;
+        pointer-events: none;
+      }
+      @keyframes loading-bob {
+        50% {
+          transform: translateY(-10px);
+        }
+      }
+    </style>
   </head>
   <body>
     <canvas id="game"></canvas>
+    <div id="loading" role="status">
+      <img src="/icons/icon-192.png" alt="" width="132" height="132" />
+      <p>Waking up the garden…</p>
+    </div>
     <div id="hud"></div>
     <script type="module" src="/src/main.ts"></script>
   </body>

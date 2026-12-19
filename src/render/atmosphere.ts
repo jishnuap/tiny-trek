@@ -106,6 +106,8 @@ export function createShafts(spots: [number, number, number, number][]): Shafts 
     blending: THREE.AdditiveBlending,
     fog: false,
     side: THREE.DoubleSide,
+    // Flat cards: no need to draw back and front separately.
+    forceSinglePass: true,
   });
   const meshes: THREE.Mesh[] = [];
   for (const [x, y, z, w] of spots) {

@@ -8,7 +8,7 @@ import { Player } from '../player/player';
 import { Respawn } from '../player/respawn';
 import { atmosphereUniforms, createMotes, createShafts } from '../render/atmosphere';
 import { createLighting } from '../render/lighting';
-import { createPost } from '../render/post';
+import { createPost, postTuning } from '../render/post';
 import { TimeOfDay } from '../render/timeOfDay';
 import {
   SHOTS,
@@ -21,7 +21,10 @@ import {
 import { TextureLibrary } from '../render/textures';
 import { Gameplay } from '../systems/gameplay';
 import { loadCritterModels } from '../world/critters/models';
+import { PauseMenu } from '../ui/pauseMenu';
 import { showTitle } from '../ui/title';
+import { TurnDevice } from '../ui/turnDevice';
+import { prepareOffline } from '../pwa/register';
 import { sound } from '../audio/engine';
 import { AudioDirector } from '../audio/director';
 import { mountTouchControls, shouldShowTouchControls } from '../ui/touchControls';
@@ -31,11 +34,13 @@ import { buildGraybox } from '../world/graybox';
 import { AREAS, spawnFacing, spawnHeight, type AreaId } from '../world/layout';
 import { createTerrain, terrainUniforms } from '../world/terrain';
 import { createWater, waterUniforms } from '../world/water';
+import { AdaptiveQuality, pictureLevels } from './adaptive';
 import { Debug, isDebug } from './debug';
 import { Input, type InputFrame } from './input';
 import { Physics } from './physics';
 import { playtestHelpers } from './playtest';
 import { currentDevice, pickQuality } from './quality';
+import { Settings } from './settings';
 
 const FIXED_DT = 1 / 60;
 const MAX_STEPS = 5;
@@ -155,6 +160,30 @@ export async function startGame(canvas: HTMLCanvasElement): Promise<void> {
   });
   respawn.onSplash = () => audio.splash();
 
+  const settings = new Settings();
+  /** Something changed while paused: draw one more (still) frame. */
+  let redraw = false;
+  const pause = new PauseMenu({
+    settings,
+    touch,
+    canPause: () => gameplay.playing && !gameplay.finale.active,
+    onPause: () => input.clear(),
+    onResume() {
+      input.clear();
+      adaptive.restart();
+    },
+    toTitle() {
+      gameplay.save();
+      location.reload();
+    },
+  });
+
+  const turn = new TurnDevice(touch, () => input.clear());
+  // iPadOS may drop the picture while the app is away; paused, nothing else would redraw it.
+  const askRedraw = () => (redraw = true);
+  document.addEventListener('visibilitychange', askRedraw);
+  canvas.addEventListener('webglcontextrestored', askRedraw);
+
   const setShot = (name: ShotName | null) => {
     shot.set(name, window.innerWidth / window.innerHeight);
     activeCamera = name ? shot.camera : follow.camera;
@@ -175,7 +204,11 @@ export async function startGame(canvas: HTMLCanvasElement): Promise<void> {
       const save = gameplay.slot.load();
       // A pretty view of the stream behind the title card.
       setShot('overview');
-      void showTitle({ hasSave: save !== null, stars: save?.stars.length }).then((c) => {
+      void showTitle({
+        hasSave: save !== null,
+        stars: save?.stars.length,
+        offline: prepareOffline(),
+      }).then((c) => {
         setShot(null);
         gameplay.begin(c.mode);
       });
@@ -201,7 +234,7 @@ export async function startGame(canvas: HTMLCanvasElement): Promise<void> {
     waterUniforms.uTime.value = time;
     grassUniforms.uTime.value = time;
     atmosphereUniforms.uTime.value = time;
-    stream.update(time);
+    stream.update(time, activeCamera);
     carpet.update(activeCamera);
     const c = grassUniforms.uCenter.value;
     atmosphereUniforms.uCenter.value.set(c.x, 0, c.y);
@@ -258,6 +291,10 @@ export async function startGame(canvas: HTMLCanvasElement): Promise<void> {
       gameplay,
       input,
       timeOfDay,
+      pause,
+      get adaptive() {
+        return adaptive;
+      },
     };
   }
 
@@ -269,8 +306,20 @@ export async function startGame(canvas: HTMLCanvasElement): Promise<void> {
     cine.aspect = follow.camera.aspect;
     cine.updateProjectionMatrix();
     if (shot.active) setShot(shot.active);
+    redraw = true;
   };
   window.addEventListener('resize', resize);
+
+  const levels = pictureLevels(quality.maxPixelRatio);
+  const adaptive = new AdaptiveQuality(levels.length, (i) => {
+    const l = levels[i];
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio, l.pixelRatio));
+    postTuning.tiltShift = l.tiltShift;
+    post.apply();
+    carpet.setDensity(l.grass);
+    resize();
+  });
+  settings.watch((d) => adaptive.setMode(d.picture));
   resize();
 
   let last = performance.now();
@@ -282,8 +331,18 @@ export async function startGame(canvas: HTMLCanvasElement): Promise<void> {
 
   const tick = (now: number) => {
     // Clamped both ways: a frame timestamp can be older than the last one (debug stepping).
-    const dt = THREE.MathUtils.clamp((now - last) / 1000, 0, 0.1);
+    const realDt = (now - last) / 1000;
+    const dt = THREE.MathUtils.clamp(realDt, 0, 0.1);
     last = now;
+    pause.update();
+    if (pause.open || turn.open) {
+      // Standing still costs nothing: the canvas keeps its last picture.
+      if (redraw) renderFrame(0);
+      redraw = false;
+      return;
+    }
+    redraw = false;
+    if (gameplay.playing) adaptive.frame(realDt);
     acc += dt;
     time += dt;
 

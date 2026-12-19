@@ -34,7 +34,8 @@ import { DROP_OFFS, ITEMS, LAMPS, STARS, TRAILS } from '../content/world';
 const CLEARINGS: readonly { x: number; z: number; r: number; carpet: boolean }[] = [
   ...CRITTERS.map((c) => ({ x: c.x, z: c.z, r: 6.5, carpet: true })),
   ...LAMPS.map((l) => ({ x: l.x, z: l.z, r: 3, carpet: false })),
-  ...ITEMS.map((i) => ({ x: i.home.x, z: i.home.z, r: 2.5, carpet: false })),
+  // Short lawn around items too: a plank lying flat would vanish in the carpet.
+  ...ITEMS.map((i) => ({ x: i.home.x, z: i.home.z, r: 3.5, carpet: true })),
   ...DROP_OFFS.map((d) => ({ x: d.x, z: d.z, r: 3, carpet: false })),
 ];
 
@@ -236,7 +237,10 @@ function blockedTall(x: number, z: number): boolean {
   return false;
 }
 
-export function createTallGrass(count = 4200): THREE.InstancedMesh {
+/** Split into squares, so only the grass in view (and in the sun's shadow view) is drawn. */
+const TALL_CELL = 100;
+
+export function createTallGrass(count = 4200): THREE.Group {
   const rand = mulberry32(1234);
   const material = new THREE.MeshStandardMaterial({
     vertexColors: true,
@@ -244,10 +248,9 @@ export function createTallGrass(count = 4200): THREE.InstancedMesh {
     side: THREE.DoubleSide,
   });
   patchTall(material, true);
-  const mesh = new THREE.InstancedMesh(tallBladeGeometry(), material, count);
   const depth = new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking });
   patchTall(depth, false);
-  mesh.customDepthMaterial = depth;
+  const cells = new Map<string, { m: THREE.Matrix4; c: THREE.Color }[]>();
 
   const m = new THREE.Matrix4();
   const q = new THREE.Quaternion();
@@ -297,16 +300,29 @@ export function createTallGrass(count = 4200): THREE.InstancedMesh {
     q.setFromEuler(e);
     const w = h * (0.1 + rand() * 0.06);
     m.compose(new THREE.Vector3(x, heightAt(x, z) - 0.3, z), q, new THREE.Vector3(w, h, w));
-    mesh.setMatrixAt(placed, m);
     c.setHSL(0.22 + rand() * 0.05, 0.25 + rand() * 0.2, 0.75 + rand() * 0.3);
-    mesh.setColorAt(placed, c);
+    const key = `${Math.floor(x / TALL_CELL)},${Math.floor(z / TALL_CELL)}`;
+    const blades = cells.get(key) ?? [];
+    if (!blades.length) cells.set(key, blades);
+    blades.push({ m: m.clone(), c: c.clone() });
     placed++;
   }
-  mesh.count = placed;
-  mesh.castShadow = true;
-  mesh.receiveShadow = true;
-  mesh.name = 'tallGrass';
-  return mesh;
+  const group = new THREE.Group();
+  group.name = 'tallGrass';
+  const blade = tallBladeGeometry();
+  for (const blades of cells.values()) {
+    const mesh = new THREE.InstancedMesh(blade, material, blades.length);
+    blades.forEach((b, i) => {
+      mesh.setMatrixAt(i, b.m);
+      mesh.setColorAt(i, b.c);
+    });
+    mesh.customDepthMaterial = depth;
+    mesh.castShadow = true;
+    mesh.receiveShadow = true;
+    mesh.name = 'tallGrass';
+    group.add(mesh);
+  }
+  return group;
 }
 
 function streamCenterXApprox(z: number): number {
@@ -367,7 +383,7 @@ function bakeGroundTexture(): THREE.DataTexture {
       if (Math.abs(x - H.x) < H.depth / 2 + 0.5 && Math.abs(z - H.z) < H.width / 2 + 0.5) d = 0;
       if (inTunnel(x, z, 0)) d = 0;
       d *= smooth01(Math.hypot(x - SNAIL_SPOT.x - 3, z - SNAIL_SPOT.z + 1), 8, 14);
-      // Short lawn around the other critters.
+      // Short lawn around the other critters and the quest items.
       for (const c of CLEARINGS) {
         if (c.carpet) d *= 0.08 + 0.92 * smooth01(Math.hypot(x - c.x, z - c.z), 3, 7);
       }
@@ -430,6 +446,8 @@ function tuftGeometry(): THREE.BufferGeometry {
 
 export interface Carpet {
   mesh: THREE.Mesh;
+  /** Share of the tufts to draw (0..1). */
+  setDensity(share: number): void;
   update(camera: THREE.Camera): void;
 }
 
@@ -538,6 +556,9 @@ export function createCarpet(count: number, tile = 64): Carpet {
   const fwd = new THREE.Vector3();
   return {
     mesh,
+    setDensity(share) {
+      geo.instanceCount = Math.round(count * share);
+    },
     update(camera) {
       camera.getWorldDirection(fwd);
       fwd.y = 0;

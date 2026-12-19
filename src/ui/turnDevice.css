@@ -1,0 +1,57 @@
+.tt-turn {
+  position: fixed;
+  inset: 0;
+  z-index: 45;
+  display: grid;
+  place-items: center;
+  background: rgb(70 45 20 / 0.6);
+  font-family: var(--tt-font);
+  color: var(--tt-ink);
+}
+.tt-turn[hidden] {
+  display: none;
+}
+.tt-turn-card {
+  padding: 30px 40px;
+  border: 4px solid #e7d2a8;
+  border-radius: 32px;
+  background: var(--tt-cream);
+  text-align: center;
+}
+.tt-turn-card p {
+  margin: 22px 0 18px;
+  font-size: 30px;
+  font-weight: 900;
+}
+.tt-turn-card button {
+  min-height: 48px;
+  padding: 0 24px;
+  border: none;
+  border-radius: 999px;
+  background: #f3e3c0;
+  color: inherit;
+  font: inherit;
+  font-size: 18px;
+  font-weight: 800;
+  touch-action: manipulation;
+}
+/* A little tablet that keeps tipping onto its side. */
+.tt-turn-icon {
+  width: 72px;
+  height: 100px;
+  margin: 10px auto 0;
+  border: 7px solid #7a4a28;
+  border-radius: 14px;
+  background: #cfe3b0;
+  animation: tt-tip 2.4s ease-in-out infinite;
+}
+@keyframes tt-tip {
+  0%,
+  25% {
+    rotate: 0deg;
+  }
+  60%,
+  100% {
+    rotate: -90deg;
+  }
+}

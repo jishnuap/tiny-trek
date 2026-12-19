@@ -100,3 +100,25 @@
 .tt-no-lantern .tc-lantern {
   display: none;
 }
+
+/* Left-handed: buttons under the left thumb, joystick on the right. */
+.tt-lefty .tc-left {
+  left: auto;
+  right: 0;
+}
+.tt-lefty .tc-right {
+  right: auto;
+  left: 0;
+}
+.tt-lefty .tc-jump {
+  right: auto;
+  left: max(28px, env(safe-area-inset-left));
+}
+.tt-lefty .tc-interact {
+  right: auto;
+  left: calc(max(28px, env(safe-area-inset-left)) + 128px);
+}
+.tt-lefty .tc-lantern {
+  right: auto;
+  left: calc(max(28px, env(safe-area-inset-left)) + 12px);
+}

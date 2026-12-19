@@ -114,10 +114,13 @@ export class Input {
     this.keys.delete(e.code);
   };
 
-  private readonly clear = () => {
+  /** Forgets held keys and the stick (window lost focus, game paused). */
+  readonly clear = () => {
     this.keys.clear();
     this.touchJumpHeld = false;
     this.stick.x = this.stick.y = 0;
+    this.pressed.jump = this.pressed.interact = this.pressed.lantern = false;
+    this.look.x = this.look.y = 0;
   };
 
   // Mouse drag on the canvas turns the camera (touch is handled by the overlay).

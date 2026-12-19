@@ -33,7 +33,13 @@ export class TextureLibrary {
   }
 
   private async loadSurface(name: SurfaceName): Promise<SurfaceMaps> {
-    const dir = `${import.meta.env.BASE_URL}textures/${this.size}/${name}`;
+    if (this.size === 1024) return this.loadSize(name, 1024);
+    // Offline, only the small set is stored on the device (src/pwa/sw.js).
+    return this.loadSize(name, this.size).catch(() => this.loadSize(name, 1024));
+  }
+
+  private async loadSize(name: SurfaceName, size: TextureSize): Promise<SurfaceMaps> {
+    const dir = `${import.meta.env.BASE_URL}textures/${size}/${name}`;
     const [map, normalMap, roughnessMap] = await Promise.all([
       this.loader.loadAsync(`${dir}_albedo.ktx2`),
       this.loader.loadAsync(`${dir}_normal.ktx2`),

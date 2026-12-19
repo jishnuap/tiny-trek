@@ -9,7 +9,12 @@ export interface TitleChoice {
   mode: 'continue' | 'new';
 }
 
-export function showTitle(opts: { hasSave: boolean; stars?: number }): Promise<TitleChoice> {
+export function showTitle(opts: {
+  hasSave: boolean;
+  stars?: number;
+  /** Resolves true once the game is stored on the device. */
+  offline?: Promise<boolean>;
+}): Promise<TitleChoice> {
   return new Promise((resolve) => {
     const root = document.createElement('div');
     root.className = 'tt-title';
@@ -18,7 +23,11 @@ export function showTitle(opts: { hasSave: boolean; stars?: number }): Promise<T
         <h1>Tiny <span>Trek</span></h1>
         <p class="tt-title-sub">A little explorer in a big garden</p>
         <div class="tt-title-buttons"></div>
+        <p class="tt-title-offline" aria-live="polite"></p>
       </div>`;
+    void opts.offline?.then((ready) => {
+      if (ready) root.querySelector('.tt-title-offline')!.textContent = '✓ Works without Wi-Fi';
+    });
     const buttons = root.querySelector<HTMLDivElement>('.tt-title-buttons')!;
 
     const finish = (mode: TitleChoice['mode']) => {

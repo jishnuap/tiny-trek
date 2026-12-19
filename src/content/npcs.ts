@@ -21,6 +21,10 @@ export interface TalkContext {
   /** Item she is carrying, if any. */
   carrying: string | null;
   lanternOn: boolean;
+  /** Wanted items she had dropped far away, which just popped back next to her. */
+  returned?: readonly string[];
+  /** Wanted items lying somewhere other than where they started. */
+  strayed?: readonly string[];
 }
 
 export interface Conversation {
@@ -130,10 +134,13 @@ export const NPCS: Record<string, NpcDef> = {
           { text: 'Three planks floated away down the stream.', icon: '🪵' },
           { text: 'One is on a clover pad. Can you hop over?' },
         ],
-        hint: [
-          { text: 'Look on the clover pads, behind big rocks…', icon: '🪵' },
-          { text: '…and down where the stream bends!' },
-        ],
+        hint: [{ text: 'Look for the golden arrow!', icon: '✨' }],
+        // One place at a time, nearest first.
+        where: {
+          plank3: { text: 'A plank is next to the big mossy rock, close to me!', icon: '🪵' },
+          plank1: { text: 'A plank is on a clover pad. Hop, hop, hop!', icon: '☘️' },
+          plank2: { text: 'A plank is down the stream, past the bridge!', icon: '🪵' },
+        },
         thanks: (left) =>
           left === 0
             ? [
@@ -303,6 +310,8 @@ interface CollectorSpec {
   before: Line[];
   intro: Line[];
   hint: Line[];
+  /** Where each item is; the first one still missing is told before `hint`. */
+  where?: Record<string, Line>;
   /** When she hands one over; `left`: how many are still missing after this one. */
   thanks(left: number): Line[];
   after: Line[];
@@ -331,5 +340,14 @@ function collector(ctx: TalkContext, c: CollectorSpec): Conversation {
     };
   }
   if (offered) return { lines: c.intro, events: [{ type: 'talk', npc: c.npc }] };
-  return { lines: c.hint };
+  // Something she already carried part of the way comes first; then one place to look.
+  const missing = c.items.filter((i) => !quests.state.given.includes(`${i}>${c.npc}`));
+  if (missing.some((i) => ctx.returned?.includes(i))) {
+    return { lines: [{ text: "Look! Here's the one you dropped!", icon: '✨' }] };
+  }
+  if (missing.some((i) => ctx.strayed?.includes(i))) {
+    return { lines: [{ text: 'You left one close by. Look around!', icon: '👀' }, ...c.hint] };
+  }
+  const place = Object.keys(c.where ?? {}).find((i) => missing.includes(i));
+  return { lines: place ? [c.where![place], ...c.hint] : c.hint };
 }

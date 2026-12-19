@@ -148,6 +148,14 @@ export class CarrySystem {
     if (item.state === 'world') item.object.visible = available && item.revealed;
   }
 
+  /** She took it from where it was and left it somewhere else. */
+  strayed(id: string): boolean {
+    const item = this.items.get(id);
+    if (!item || item.state !== 'world' || !item.revealed || !item.available) return false;
+    const { home } = item.def;
+    return Math.hypot(item.pos.x - home.x, item.pos.z - home.z) > 3;
+  }
+
   /** Where an item lies, if it's on the ground and can be seen (for hint sparkles). */
   groundPos(id: string): THREE.Vector3 | null {
     const item = this.items.get(id);
@@ -279,7 +287,9 @@ export class CarrySystem {
         // A slow turn and a little hop make items on the ground easy to spot.
         item.spin += dt * 0.8;
         item.object.rotation.set(0, item.spin, 0);
-        if (!item.falling) item.object.position.y += 0.05 + Math.abs(Math.sin(time * 2.2)) * 0.08;
+        if (!item.falling)
+          item.object.position.y +=
+            (item.def.float ?? 0) + 0.05 + Math.abs(Math.sin(time * 2.2)) * 0.08;
       }
     }
   }
@@ -405,13 +415,22 @@ export class CarrySystem {
       if (item.object.parent !== this.scene) this.scene.add(item.object);
       item.state = 'world';
       item.target = undefined;
-      if (s?.at === 'world') item.pos.set(...s.pos);
+      const { home } = item.def;
+      if (s?.at === 'world') item.pos.set(...savedSpot(item.def, s.pos));
+      else item.pos.set(home.x, home.y ?? heightAt(home.x, home.z), home.z);
       item.object.visible = item.revealed && item.available;
       item.object.scale.setScalar(1);
       // Let it settle onto the ground (and go home if it would land in the water).
       item.falling = s?.at === 'world';
     }
   }
+}
+
+/** A saved position, unless the item never left a home that has since moved. */
+export function savedSpot(def: ItemDef, pos: [number, number, number]): [number, number, number] {
+  const old = def.oldHome;
+  if (!old || Math.hypot(pos[0] - old.x, pos[2] - old.z) > 0.5) return pos;
+  return [def.home.x, def.home.y ?? heightAt(def.home.x, def.home.z), def.home.z];
 }
 
 function fallbackModel(): THREE.Object3D {

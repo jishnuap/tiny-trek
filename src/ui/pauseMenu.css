@@ -1,0 +1,197 @@
+/* Pause button (under the star counter) and the pause card. */
+.tt-pause-btn {
+  position: fixed;
+  z-index: 16;
+  top: calc(max(14px, env(safe-area-inset-top)) + 62px);
+  right: max(16px, env(safe-area-inset-right));
+  display: grid;
+  place-items: center;
+  width: 52px;
+  height: 52px;
+  padding: 0;
+  border: none;
+  border-radius: 50%;
+  background: var(--tt-cream);
+  color: var(--tt-ink);
+  box-shadow: var(--tt-shadow);
+  cursor: pointer;
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
+}
+.tt-pause-btn[hidden] {
+  display: none;
+}
+.tt-pause-btn:active {
+  transform: scale(0.92);
+}
+
+.tt-pause {
+  position: fixed;
+  inset: 0;
+  z-index: 35;
+  display: grid;
+  place-items: center;
+  overflow-y: auto;
+  padding: max(12px, env(safe-area-inset-top)) max(12px, env(safe-area-inset-right))
+    max(12px, env(safe-area-inset-bottom)) max(12px, env(safe-area-inset-left));
+  background: rgb(70 45 20 / 0.45);
+  font-family: var(--tt-font);
+  color: var(--tt-ink);
+  touch-action: pan-y;
+}
+.tt-pause[hidden] {
+  display: none;
+}
+.tt-pause-card {
+  box-sizing: border-box;
+  width: min(520px, 100%);
+  padding: 22px 30px 24px;
+  border: 4px solid #e7d2a8;
+  border-radius: 32px;
+  background: var(--tt-cream);
+  box-shadow: 0 14px 40px rgb(58 42 28 / 0.35);
+  text-align: center;
+  animation: tt-pause-in 0.25s ease-out;
+}
+.tt-pause-card h2 {
+  margin: 0 0 14px;
+  font-size: 32px;
+  font-weight: 900;
+  color: #7a4a28;
+}
+.tt-pause-card button {
+  border: none;
+  font: inherit;
+  font-weight: 800;
+  color: inherit;
+  cursor: pointer;
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
+}
+.tt-pause-card button:active {
+  transform: scale(0.97);
+}
+.tt-pause-card .tt-pause-go {
+  width: 100%;
+  min-height: 64px;
+  margin-bottom: 12px;
+  border-radius: 999px;
+  background: #ce9541;
+  box-shadow: 0 5px 0 #9b6a2a;
+  color: #fff8ea;
+  font-size: 26px;
+}
+.tt-pause-card .tt-pause-title {
+  min-height: 48px;
+  margin-top: 12px;
+  padding: 0 26px;
+  border-radius: 999px;
+  background: #f3e3c0;
+  font-size: 19px;
+}
+
+.tt-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 56px;
+  font-size: 19px;
+  font-weight: 800;
+}
+.tt-row[hidden] {
+  display: none;
+}
+.tt-row-icon {
+  width: 34px;
+  font-size: 26px;
+}
+.tt-row-name {
+  width: 84px;
+  text-align: left;
+}
+.tt-row input {
+  flex: 1;
+  min-width: 0;
+  height: 48px;
+  margin: 0;
+  background: transparent;
+  touch-action: none;
+  -webkit-appearance: none;
+  appearance: none;
+}
+/* Big thumb and thick track: easy to grab with a small finger. */
+.tt-row input::-webkit-slider-runnable-track {
+  height: 14px;
+  border-radius: 7px;
+  background: #ead9b8;
+}
+.tt-row input::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  width: 40px;
+  height: 40px;
+  margin-top: -13px;
+  border: 4px solid #fff;
+  border-radius: 50%;
+  background: #e7a33c;
+  box-shadow: 0 2px 6px rgb(58 42 28 / 0.3);
+}
+.tt-row input::-moz-range-track {
+  height: 14px;
+  border-radius: 7px;
+  background: #ead9b8;
+}
+.tt-row input::-moz-range-thumb {
+  width: 40px;
+  height: 40px;
+  border: 4px solid #fff;
+  border-radius: 50%;
+  background: #e7a33c;
+}
+.tt-choice {
+  display: flex;
+  flex: 1;
+  gap: 4px;
+  padding: 4px;
+  border-radius: 999px;
+  background: #ead9b8;
+}
+.tt-choice button {
+  flex: 1;
+  min-height: 44px;
+  padding: 0 6px;
+  border-radius: 999px;
+  background: transparent;
+  font-size: 17px;
+}
+.tt-choice button[aria-pressed='true'] {
+  background: #fff;
+  box-shadow: 0 2px 6px rgb(58 42 28 / 0.25);
+}
+
+/* Short screens (a phone on its side): tighter, so it fits without scrolling. */
+@media (max-height: 520px) {
+  .tt-pause-card {
+    padding: 10px 24px 12px;
+  }
+  .tt-pause-card h2 {
+    display: none;
+  }
+  .tt-pause-card .tt-pause-go {
+    min-height: 48px;
+    margin-bottom: 6px;
+  }
+  .tt-pause-card .tt-pause-title {
+    min-height: 44px;
+    margin-top: 4px;
+  }
+  .tt-row {
+    min-height: 48px;
+  }
+}
+
+@keyframes tt-pause-in {
+  from {
+    transform: translateY(16px) scale(0.95);
+    opacity: 0;
+  }
+}

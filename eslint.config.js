@@ -13,5 +13,20 @@ export default tseslint.config(
       globals: { Buffer: 'readonly', console: 'readonly', process: 'readonly' },
     },
   },
+  {
+    // The service worker (filled in by vite.config.ts).
+    files: ['src/pwa/sw.js'],
+    languageOptions: {
+      globals: {
+        __PRECACHE__: 'readonly',
+        self: 'readonly',
+        caches: 'readonly',
+        crypto: 'readonly',
+        fetch: 'readonly',
+        Response: 'readonly',
+        URL: 'readonly',
+      },
+    },
+  },
   prettier,
 );

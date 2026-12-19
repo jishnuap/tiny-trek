@@ -5,7 +5,6 @@
  */
 import * as THREE from 'three';
 import './hud.css';
-import { SoundMenu } from './soundMenu';
 
 const tmp = new THREE.Vector3();
 
@@ -78,7 +77,6 @@ export class Hud {
     this.dark.className = 'tt-dark';
     document.body.appendChild(this.dark);
 
-    new SoundMenu(this.root);
     this.thought = new Marker(this.root, 'tt-thought');
     this.prompt = new Marker(this.root, 'tt-prompt');
     this.promptIcon = document.createElement('span');
