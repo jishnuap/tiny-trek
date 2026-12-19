@@ -3,7 +3,7 @@ import type { Physics } from '../core/physics';
 import { glslNoise } from '../render/noise';
 import { palette } from '../render/palette';
 import type { TextureLibrary } from '../render/textures';
-import { HALF, heightAt, PATH_POINTS, streamDistance, WORLD } from './layout';
+import { HALF, heightAt, PATH_POINTS, ROOT_HOLLOW, streamDistance, WORLD } from './layout';
 
 /** Distance from (x, z) to the pebble-path polyline. */
 export function pathDistance(x: number, z: number): number {
@@ -42,9 +42,16 @@ const smooth = (a: number, b: number, x: number) => {
  */
 export function groundMask(x: number, z: number, y: number, normalY: number): THREE.Vector4 {
   const pd = pathDistance(x, z);
-  const path = 1 - smooth(1.6, 3.2, pd);
+  // Trodden earth: along the path, and on the floor of the root hollow.
+  const H = ROOT_HOLLOW;
+  const hollow =
+    (1 - smooth(H.depth / 2, H.depth / 2 + 2.5, Math.abs(x - H.x))) *
+    (1 - smooth(H.width / 2, H.width / 2 + 1.5, Math.abs(z - H.z)));
+  const path = Math.max(1 - smooth(1.6, 3.2, pd), hollow);
   const bed = smooth(WORLD.waterLevel + 0.5, WORLD.waterLevel - 0.3, y);
-  const cliff = smooth(0.82, 0.55, normalY);
+  // (The far ends of the land, beyond the fence, stay green.)
+  const beyond = Math.max(Math.abs(x), Math.abs(z)) > HALF;
+  const cliff = beyond ? 0 : smooth(0.82, 0.55, normalY);
   const sd = streamDistance(x, z);
   const wet =
     smooth(WORLD.waterLevel + 1.3, WORLD.waterLevel + 0.2, y) *

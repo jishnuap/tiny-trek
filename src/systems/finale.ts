@@ -247,8 +247,8 @@ export class Finale {
       // Wide, from the front, slowly swinging round the porch.
       const k = (t - T.dark) / (T.wake - T.dark);
       const a = -0.5 + k * 0.7;
-      // High enough that the front rail doesn't hide her.
-      this.camPos.set(cx + Math.sin(a) * 9, TOP + 9.5 - k * 1.5, cz + Math.cos(a) * 9);
+      // Above the front rail, but looking in under the fairy lights, so neither hides her.
+      this.camPos.set(cx + Math.sin(a) * 9, TOP + 4.2, cz + Math.cos(a) * 9);
       this.look.set(cx, TOP + 1.2, cz);
     } else if (t < T.hatch + 1.2) {
       // In close on the cocoon.
@@ -259,12 +259,12 @@ export class Finale {
     } else if (t < T.land) {
       // Follow the butterfly up, a little further back.
       const b = this.butterfly.root.position;
-      this.camPos.set(cx + 3, TOP + 7, cz + 8.5);
+      this.camPos.set(cx + 3, TOP + 4.2, cz + 8.5);
       this.look.copy(b);
     } else {
       // The whole party, under the fairy lights and the sparkles.
       const k = Math.min(1, (t - T.land) / 4);
-      this.camPos.set(cx - 2 + k * 2, TOP + 7 + k * 2, cz + 9 + k * 2);
+      this.camPos.set(cx - 2 + k * 2, TOP + 4.2 - k * 0.4, cz + 9 + k * 1.5);
       this.look.set(cx, TOP + 1.5 + k, cz);
     }
     // Ease the camera so cuts feel like gentle moves.

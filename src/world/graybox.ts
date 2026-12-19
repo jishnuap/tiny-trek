@@ -1,6 +1,7 @@
 /**
- * Graybox landmarks for all five areas: simple shapes with matching colliders.
- * Positions come from layout.ts; M4 replaces these meshes with the real art.
+ * The garden's solid things: colliders for all five areas, at the positions in layout.ts, and
+ * the plainest scenery (fence, ramps, spools). Most are invisible here (HIDDEN); what she sees
+ * is built in areas/ and props/.
  */
 import * as THREE from 'three';
 import type { Collider, Physics } from '../core/physics';
@@ -29,9 +30,19 @@ import {
 } from './layout';
 import { mergeStatic } from './props/merge';
 import { getRockMaterial, rockGeometry } from './props/rocks';
-import { createPotGeometry, POT_PROFILE_RADIUS } from './pot';
+import { CLUTTER_COLLIDERS, createTreehouse, ROOTS, TOADSTOOLS } from './areas/treehouse';
+import { createHollow, stumpRoots } from './areas/hollow';
+import { createCliffs } from './props/cliffs';
+import { createFence } from './props/fence';
+import { Bag, painted } from './props/kit';
+import { addMushroom, type MushroomStyle } from './props/mushrooms';
+import type { TextureLibrary } from '../render/textures';
+import { createPotGeometry } from './pot';
 
 type Vec3 = [number, number, number];
+
+/** A collider whose looks are built elsewhere. */
+const HIDDEN = { color: '#000000', visible: false, castShadow: false } as const;
 
 interface ShapeOptions {
   color: string;
@@ -130,10 +141,7 @@ export class StaticBuilder {
     return mesh;
   }
 
-  /**
-   * Gate wall: an exact collider from `bottom` to `top` plus a visual whose top sits just
-   * under the terrain surface (so the terrain draws the walkable top, the wall the cliff).
-   */
+  /** Gate wall from `bottom` to `top` (the cliff she sees is in props/cliffs.ts). */
   wallBox(
     xMin: number,
     xMax: number,
@@ -141,41 +149,19 @@ export class StaticBuilder {
     zMax: number,
     bottom: number,
     top: number,
-    color: string,
   ): void {
-    const cx = (xMin + xMax) / 2;
-    const cz = (zMin + zMax) / 2;
-    const w = xMax - xMin;
-    const d = zMax - zMin;
     this.physics.addBox(
-      new THREE.Vector3(cx, (top + bottom) / 2, cz),
-      new THREE.Vector3(w / 2, (top - bottom) / 2, d / 2),
+      new THREE.Vector3((xMin + xMax) / 2, (top + bottom) / 2, (zMin + zMax) / 2),
+      new THREE.Vector3((xMax - xMin) / 2, (top - bottom) / 2, (zMax - zMin) / 2),
     );
-    const vis = top - 0.06;
-    this.box([cx, (vis + bottom) / 2, cz], [w, vis - bottom, d], { color, collider: false });
   }
 
-  wallCylinder(
-    x: number,
-    z: number,
-    radius: number,
-    bottom: number,
-    top: number,
-    color: string,
-  ): void {
+  wallCylinder(x: number, z: number, radius: number, bottom: number, top: number): void {
     this.physics.addCylinder(
       new THREE.Vector3(x, (top + bottom) / 2, z),
       (top - bottom) / 2,
       radius,
     );
-    // Open tube a hair above the level: it hides the terrain grid's sawtooth at the cliff lip
-    // without capping (and recolouring) the terrace top.
-    this.cylinder(x, z, bottom, top + 0.03 - bottom, radius, {
-      color,
-      collider: false,
-      segments: 96,
-      openEnded: true,
-    });
   }
 
   /** Arbitrary mesh in world space with a trimesh collider. */
@@ -211,33 +197,64 @@ export interface GrayboxHandles {
   onBridgeFixed(listener: (fixed: boolean) => void): void;
   /** Fairy lights and window glow: brightened as evening comes. */
   readonly nightLights: THREE.MeshStandardMaterial[];
+  /** Leaves out small things too far away to make out. */
+  cullFar(camera: THREE.Camera): void;
 }
 
-export function buildGraybox(physics: Physics): { group: THREE.Group; handles: GrayboxHandles } {
+export function buildGraybox(
+  physics: Physics,
+  textures: TextureLibrary,
+): { group: THREE.Group; handles: GrayboxHandles } {
   const b = new StaticBuilder(physics);
   buildBounds(b);
   buildTreehouse(b);
   buildPebblePath(b);
   const bridge = buildStream(b, physics);
-  buildMushroomHill(b);
+  const mushrooms = buildMushroomHill(b);
   buildPotPeaks(b);
-  const nightLights = [
-    b.material(palette.fairyLight, palette.fairyLight),
-    b.material(palette.windowGlow, palette.windowGlow),
-  ];
+  const fairy = b.material(palette.fairyLight, palette.fairyLight);
+  const window = b.material(palette.windowGlow, palette.windowGlow);
+  const nightLights = [fairy, window];
   b.bake();
-  return { group: b.group, handles: Object.assign(bridge, { nightLights }) };
+  b.group.add(
+    createTreehouse(textures, { fairy, window }),
+    createHollow(textures),
+    createCliffs(),
+    createFence(textures),
+    mushrooms,
+  );
+  // Distance at which each bit of fine detail is lost in the haze anyway.
+  const fine = new Map<string, number>([
+    ['treehouse-paint', 120],
+    ['toadstools', 110],
+    ['hollow-paint', 75],
+    ['hollow-glow', 75],
+    ['hollow-pebbles', 60],
+    ['pot-moss', 130],
+  ]);
+  const small: { mesh: THREE.Object3D; at: THREE.Vector3; reach: number }[] = [];
+  b.group.traverse((o) => {
+    const reach = fine.get(o.name);
+    if (reach === undefined) return;
+    const mesh = o as THREE.Mesh;
+    mesh.geometry.computeBoundingSphere();
+    const ball = (mesh as THREE.InstancedMesh).boundingSphere ?? mesh.geometry.boundingSphere!;
+    small.push({ mesh, at: ball.center, reach: reach + ball.radius });
+  });
+  const cullFar = (camera: THREE.Camera) => {
+    for (const s of small) {
+      s.mesh.visible = camera.position.distanceTo(s.at) < s.reach;
+    }
+  };
+  return { group: b.group, handles: Object.assign(bridge, { nightLights, cullFar }) };
 }
 
 // ───────────────────────────── bounds ─────────────────────────────
 
 function buildBounds(b: StaticBuilder): void {
-  // Wooden fence along the back, posts every 12 units.
+  // Wooden fence along the back (props/fence.ts).
   const fenceZ = -HALF - 2;
-  b.box([0, 20, fenceZ], [HALF * 2 + 80, 44, 1.2], { color: palette.fence });
-  for (let x = -HALF - 36; x <= HALF + 36; x += 12) {
-    b.box([x, 22, fenceZ + 0.9], [2.2, 48, 1], { color: palette.wood, collider: false });
-  }
+  b.box([0, 20, fenceZ], [HALF * 2 + 80, 44, 1.2], HIDDEN);
   // Invisible walls on the other three sides.
   const wall = { color: '#000000', visible: false, castShadow: false };
   b.box([-HALF - 1, 40, 0], [2, 120, HALF * 2 + 10], wall);
@@ -248,32 +265,9 @@ function buildBounds(b: StaticBuilder): void {
 // ───────────────────────────── treehouse hollow ─────────────────────────────
 
 function buildTreehouse(b: StaticBuilder): void {
-  b.cylinder(TREE.x, TREE.z, -2, TREE.height, TREE.radius, { color: palette.bark, segments: 40 });
-  // Canopy (scenery only).
-  for (const [dx, dy, dz, r] of [
-    [0, 95, 0, 45],
-    [-30, 85, 20, 30],
-    [35, 88, 10, 32],
-    [5, 82, 40, 28],
-  ]) {
-    b.sphere([TREE.x + dx, dy, TREE.z + dz], r, {
-      color: palette.grassBlade,
-      collider: false,
-      castShadow: false,
-    });
-  }
-
+  b.cylinder(TREE.x, TREE.z, -2, TREE.height, TREE.radius, HIDDEN);
   // Roots radiating from the trunk: sloped wedges you can walk up a little.
-  const rootAngles = [0.25, 1.1, 2.0, 2.7, 3.6];
-  for (const a of rootAngles) {
-    const len = 26;
-    const cx = TREE.x + Math.cos(a) * (TREE.radius + len / 2 - 6);
-    const cz = TREE.z + Math.sin(a) * (TREE.radius + len / 2 - 6);
-    b.box([cx, 1.2, cz], [5, 4, len], {
-      color: palette.barkShade,
-      rotation: new THREE.Euler(0.14, Math.atan2(Math.cos(a), Math.sin(a)), 0, 'YXZ'),
-    });
-  }
+  for (const r of ROOTS) b.box(r.center, r.size, { ...HIDDEN, rotation: r.rotation });
 
   // Porch platform.
   const pw = PORCH.xMax - PORCH.xMin;
@@ -282,65 +276,42 @@ function buildTreehouse(b: StaticBuilder): void {
   b.box(
     [(PORCH.xMin + PORCH.xMax) / 2, (PORCH.top + bottom) / 2, (PORCH.zMin + PORCH.zMax) / 2],
     [pw, PORCH.top - bottom, pd],
-    {
-      color: palette.wood,
-    },
+    HIDDEN,
   );
 
-  // Cabin with a roof and a door facing the stairs.
+  // Cabin.
   const ch = CABIN.height;
-  const cw = CABIN.xMax - CABIN.xMin;
-  const cd = CABIN.zMax - CABIN.zMin;
-  const cx = (CABIN.xMin + CABIN.xMax) / 2;
-  const cz = (CABIN.zMin + CABIN.zMax) / 2;
-  b.box([cx, PORCH.top + ch / 2, cz], [cw, ch, cd], { color: palette.plankLit });
-  const roof = new THREE.Mesh(new THREE.ConeGeometry(cw * 0.85, 4, 4), b.material('#b5653a'));
-  roof.position.set(cx, PORCH.top + ch + 2, cz);
-  roof.rotation.y = Math.PI / 4;
-  roof.castShadow = true;
-  b.group.add(roof);
-  b.box([cx, PORCH.top + 1.4, CABIN.zMax + 0.06], [2, 2.8, 0.12], {
-    color: '#c94f3d',
-    collider: false,
-  });
-  // Button windows.
-  for (const dx of [-2.6, 2.6]) {
-    b.sphere([cx + dx, PORCH.top + 3.6, CABIN.zMax + 0.05], 0.7, {
-      color: palette.windowGlow,
-      emissive: palette.windowGlow,
-      collider: false,
-      scaleY: 1,
-    });
-  }
+  b.box(
+    [(CABIN.xMin + CABIN.xMax) / 2, PORCH.top + ch / 2, (CABIN.zMin + CABIN.zMax) / 2],
+    [CABIN.xMax - CABIN.xMin, ch, CABIN.zMax - CABIN.zMin],
+    HIDDEN,
+  );
   // Porch railing on the open sides (not the stair opening).
-  const rail = { color: palette.wood, castShadow: true };
-  b.box([PORCH.xMin + 0.2, PORCH.top + 0.6, (PORCH.zMin + PORCH.zMax) / 2], [0.3, 1.2, pd], rail);
-  b.box([PORCH.xMax - 0.2, PORCH.top + 0.6, (PORCH.zMin + PORCH.zMax) / 2], [0.3, 1.2, pd], rail);
-  b.box([PORCH.xMin + 3, PORCH.top + 0.6, PORCH.zMax - 0.2], [6, 1.2, 0.3], rail);
-  b.box([PORCH.xMax - 3, PORCH.top + 0.6, PORCH.zMax - 0.2], [6, 1.2, 0.3], rail);
+  const y = PORCH.top + 0.6;
+  b.box([PORCH.xMin + 0.2, y, (PORCH.zMin + PORCH.zMax) / 2], [0.3, 1.2, pd], HIDDEN);
+  b.box([PORCH.xMax - 0.2, y, (PORCH.zMin + PORCH.zMax) / 2], [0.3, 1.2, pd], HIDDEN);
+  b.box([PORCH.xMin + 3, y, PORCH.zMax - 0.2], [6, 1.2, 0.3], HIDDEN);
+  b.box([PORCH.xMax - 3, y, PORCH.zMax - 0.2], [6, 1.2, 0.3], HIDDEN);
 
-  // Bark-step stairs down to the ground (solid blocks).
-  for (let i = 0; i < STAIRS.count; i++) {
-    const top = STAIRS.rise * (i + 1);
-    const z = STAIRS.zTop + STAIRS.run * (STAIRS.count - 1 - i) + STAIRS.run / 2;
-    b.box([STAIRS.x, (top - 1.5) / 2, z], [STAIRS.width, top + 1.5, STAIRS.run], {
-      color: i % 2 ? palette.bark : palette.barkShade,
-    });
+  // Bark-step stairs. An invisible slope just under the step edges lets her walk straight up;
+  // the blocks below only fill in the sides. The top step is level with the porch.
+  const { rise, run, count, zTop, width } = STAIRS;
+  const dip = 0.1;
+  for (let i = 0; i < count; i++) {
+    const top = rise * (i + 1) - dip - 0.05;
+    const z = zTop + run * (count - 1 - i) + run / 2;
+    b.box([STAIRS.x, (top - 1.5) / 2, z], [width, top + 1.5, run], HIDDEN);
   }
-
-  // Fairy-light posts marking home (glow only).
-  for (let i = 0; i < 9; i++) {
-    const t = i / 8;
-    b.sphere(
-      [PORCH.xMin + t * pw, PORCH.top + ch + 0.6 - Math.sin(t * Math.PI) * 1.2, PORCH.zMax + 0.4],
-      0.18,
-      {
-        color: palette.fairyLight,
-        emissive: palette.fairyLight,
-        collider: false,
-        castShadow: false,
-      },
-    );
+  const slopeZ = (height: number) => zTop + run * (count + 1 - (height + dip) / rise);
+  // Level from where the slope reaches porch height; any earlier and its edge would trip her.
+  const level = slopeZ(PORCH.top) - zTop;
+  b.box([STAIRS.x, PORCH.top - 0.25, zTop + level / 2], [width, 0.5, level], HIDDEN);
+  // ramp() makes the plank 0.2 longer at each end; stop short so it ends flush with the porch.
+  const end = PORCH.top - (0.2 * rise) / Math.hypot(rise, run);
+  b.ramp([STAIRS.x, -0.5, slopeZ(-0.5)], [STAIRS.x, end, slopeZ(end)], width, 0.3, HIDDEN);
+  for (const [x, z, r, h] of CLUTTER_COLLIDERS) b.cylinder(x, z, PORCH.top, h, r, HIDDEN);
+  for (const [x, z, r, h] of TOADSTOOLS) {
+    b.cylinder(x, z, heightAt(x, z) - 0.2, h * 0.7 + 0.2, r * 0.35, HIDDEN);
   }
 }
 
@@ -364,7 +335,7 @@ function buildPebblePath(b: StaticBuilder): void {
       ]);
     }
   }
-  const geo = rockGeometry({ seed: 11, moss: 0.1, detail: 4, color: '#b9ad97' });
+  const geo = rockGeometry({ seed: 11, moss: 0.1, detail: 2, color: '#b9ad97' });
   const inst = new THREE.InstancedMesh(geo, getRockMaterial(), stones.length);
   const m = new THREE.Matrix4();
   stones.forEach(([x, z, r], i) => {
@@ -381,16 +352,20 @@ function buildPebblePath(b: StaticBuilder): void {
   // Root hollow: a dark nook under a big root, open towards the path (east).
   const { x, z, width, height, depth } = ROOT_HOLLOW;
   const g = heightAt(x, z);
-  const wall = { color: palette.barkShade };
+  const wall = HIDDEN;
   b.box([x, g + height / 2, z - width / 2 - 0.6], [depth, height + 1, 1.2], wall);
   b.box([x, g + height / 2, z + width / 2 + 0.6], [depth, height + 1, 1.2], wall);
   b.box([x - depth / 2 - 0.6, g + height / 2, z], [1.2, height + 1, width + 2.4], wall);
-  b.box([x, g + height + 0.9, z], [depth + 2.4, 1.8, width + 2.4], { color: palette.bark });
+  b.box([x, g + height + 0.9, z], [depth + 2.4, 1.8, width + 2.4], wall);
+  for (const root of stumpRoots()) b.trimesh(root, HIDDEN);
 }
 
 // ───────────────────────────── twinkle stream ─────────────────────────────
 
-function buildStream(b: StaticBuilder, physics: Physics): Omit<GrayboxHandles, 'nightLights'> {
+function buildStream(
+  b: StaticBuilder,
+  physics: Physics,
+): Omit<GrayboxHandles, 'nightLights' | 'cullFar'> {
   // Visuals live in props/bridge.ts and areas/stream.ts; this builds the colliders only.
   const { cx, z, halfLength, width, deckTop, gapHalf } = BRIDGE;
   // Posts at both ends.
@@ -428,7 +403,7 @@ function buildStream(b: StaticBuilder, physics: Physics): Omit<GrayboxHandles, '
   let deck: Collider[] = [];
   let fixed = false;
   const listeners: ((f: boolean) => void)[] = [];
-  const handles: Omit<GrayboxHandles, 'nightLights'> = {
+  const handles: Omit<GrayboxHandles, 'nightLights' | 'cullFar'> = {
     get bridgeFixed() {
       return fixed;
     },
@@ -460,44 +435,31 @@ function buildStream(b: StaticBuilder, physics: Physics): Omit<GrayboxHandles, '
 
 // ───────────────────────────── mushroom hill ─────────────────────────────
 
+/** Colliders for a toadstool, and its looks into `bag`. */
 function mushroom(
   b: StaticBuilder,
+  bag: Bag,
   x: number,
   z: number,
   top: number,
-  capR: number,
-  color: string,
+  radius: number,
+  style: MushroomStyle,
+  seed: number,
+  detail: number,
 ): void {
   const ground = heightAt(x, z);
-  const capH = Math.min(0.9, capR * 0.45);
-  const stemTop = top - capH * 0.6;
-  b.cylinder(x, z, ground - 0.3, stemTop - ground + 0.3, capR * 0.32, {
-    color: palette.mushroomStem,
-    collider: true,
-  });
-  const cap = new THREE.Mesh(
-    new THREE.SphereGeometry(capR, 24, 12, 0, Math.PI * 2, 0, Math.PI / 2),
-    b.material(color),
-  );
-  cap.scale.y = capH / capR;
-  cap.position.set(x, top - capH, z);
-  cap.castShadow = cap.receiveShadow = true;
-  b.group.add(cap);
+  const capH = Math.min(0.9, radius * 0.45);
+  b.cylinder(x, z, ground - 0.3, top - capH * 0.6 - ground + 0.3, radius * 0.32, HIDDEN);
   // Flat walkable top at exactly `top`.
-  b.cylinder(x, z, top - 0.3, 0.3, capR * 0.85, { color, visible: false, castShadow: false });
+  b.cylinder(x, z, top - 0.3, 0.3, radius * 0.85, HIDDEN);
+  addMushroom(bag, { x, y: ground, z, radius, height: top - ground, style, seed, detail });
 }
 
-function buildMushroomHill(b: StaticBuilder): void {
+function buildMushroomHill(b: StaticBuilder): THREE.Mesh {
+  const bag = new Bag();
   // Terrace cliffs: vertical walls at exactly each edge radius.
   MUSHROOM_HILL.edges.forEach((R, i) => {
-    b.wallCylinder(
-      MUSHROOM_HILL.cx,
-      MUSHROOM_HILL.cz,
-      R,
-      -2,
-      MUSHROOM_HILL.step * (i + 1),
-      palette.soil,
-    );
+    b.wallCylinder(MUSHROOM_HILL.cx, MUSHROOM_HILL.cz, R, -2, MUSHROOM_HILL.step * (i + 1));
   });
   // Ridge from the hilltop to the Pot Peaks ledge.
   b.wallBox(
@@ -507,17 +469,19 @@ function buildMushroomHill(b: StaticBuilder): void {
     RIDGE.zMax,
     -2,
     RIDGE.height,
-    palette.soil,
   );
 
   MUSHROOMS.forEach((m, i) =>
     mushroom(
       b,
+      bag,
       m.x,
       m.z,
       m.top,
       MUSHROOM_CAP_RADIUS,
-      i % 2 ? palette.mushroomTan : palette.mushroomRedBase,
+      (['red', 'tan', 'red'] as const)[i % 3],
+      i + 1,
+      1,
     ),
   );
 
@@ -529,48 +493,19 @@ function buildMushroomHill(b: StaticBuilder): void {
       const a = k * 1.7 + ri;
       const x = cx + Math.cos(a) * r;
       const z = cz + Math.sin(a) * r;
-      mushroom(
-        b,
-        x,
-        z,
-        heightAt(x, z) + 0.9,
-        0.7,
-        k % 2 ? palette.mushroomRedBase : palette.mushroomTan,
-      );
+      const style = (['tan', 'red', 'brown'] as const)[(k + ri) % 3];
+      mushroom(b, bag, x, z, heightAt(x, z) + 0.9, 0.7, style, k * 5 + ri, 0.4);
     }
   });
+  return bag.mesh(painted, 'toadstools');
 }
 
 // ───────────────────────────── pot peaks ─────────────────────────────
 
 function buildPotPeaks(b: StaticBuilder): void {
-  b.wallBox(
-    PLATEAU.xMin,
-    PLATEAU.xMax,
-    PLATEAU.zMin,
-    PLATEAU.zMax,
-    -2,
-    PLATEAU.height,
-    palette.soil,
-  );
+  b.wallBox(PLATEAU.xMin, PLATEAU.xMax, PLATEAU.zMin, PLATEAU.zMax, -2, PLATEAU.height);
 
-  for (const p of POTS) {
-    const geo = createPotGeometry(p.radius, p.height, 40);
-    const mesh = new THREE.Mesh(geo, b.material(palette.terracotta));
-    mesh.position.set(p.x, p.base, p.z);
-    mesh.castShadow = mesh.receiveShadow = true;
-    b.group.add(mesh);
-    // Moss filled to the brim; collider is a solid cylinder up to the rim.
-    b.cylinder(p.x, p.z, p.base + p.height - 0.12, 0.12, p.radius * (0.96 / POT_PROFILE_RADIUS), {
-      color: palette.moss,
-      collider: false,
-    });
-    b.cylinder(p.x, p.z, p.base, p.height, p.radius, {
-      color: palette.terracotta,
-      visible: false,
-      castShadow: false,
-    });
-  }
+  for (const p of POTS) b.cylinder(p.x, p.z, p.base, p.height, p.radius, HIDDEN);
   // Succulent on the top pot (goal marker).
   const top = POTS[2];
   for (let k = 0; k < 6; k++) {
@@ -585,23 +520,13 @@ function buildPotPeaks(b: StaticBuilder): void {
     b.group.add(leaf);
   }
 
-  for (const [p0, p1] of RAMPS) b.ramp(p0, p1, 3.0, 0.3, { color: '#e9d3a6' });
-  for (const s of SPOOLS) {
-    b.cylinder(s.x, s.z, s.base, s.height, s.radius, { color: palette.wood });
-    b.cylinder(s.x, s.z, s.base, 0.2, s.radius * 1.25, {
-      color: palette.plankLit,
-      collider: false,
-    });
-    b.cylinder(s.x, s.z, s.base + s.height - 0.2, 0.2, s.radius * 1.25, {
-      color: palette.plankLit,
-      collider: false,
-    });
-  }
+  for (const [p0, p1] of RAMPS) b.ramp(p0, p1, 3.0, 0.3, HIDDEN);
+  for (const s of SPOOLS) b.cylinder(s.x, s.z, s.base, s.height, s.radius, HIDDEN);
 
   // Tipped pot lying on its side: a walk-in tunnel (opening faces east). Sunk slightly so the lip is a small step.
   const { x, z, radius, length } = TUNNEL_POT;
   const geo = createPotGeometry(radius, length, 40);
   geo.rotateZ(-Math.PI / 2);
   geo.translate(x - length / 2, PLATEAU.height + radius - 0.4, z);
-  b.trimesh(geo, { color: palette.terracotta });
+  b.trimesh(geo, HIDDEN);
 }

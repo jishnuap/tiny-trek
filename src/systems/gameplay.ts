@@ -42,6 +42,7 @@ import { Fireflies } from './fireflies';
 import { InteractionSystem } from './interaction';
 import { LanternSystem } from './lantern';
 import { QuestEngine, type QuestEvent, type QuestUpdate } from './quests';
+import { makeCocoon } from '../world/props/cocoon';
 import { Beacons } from './beacons';
 import { Sparkles } from './sparkles';
 import { StarSystem } from './stars';
@@ -182,11 +183,8 @@ export class Gameplay {
     };
 
     // Places that take an item (Clementine's napping plant), with her cocoon.
-    this.cocoon = new THREE.Mesh(
-      new THREE.CapsuleGeometry(0.4, 0.75, 6, 12),
-      new THREE.MeshStandardMaterial({ color: '#f3ead2', roughness: 0.9 }),
-    );
-    this.cocoon.position.y = 0.6;
+    this.cocoon = makeCocoon(1.15);
+    this.cocoon.position.y = 0.72;
     this.cocoon.visible = false;
     for (const d of DROP_OFFS) {
       const anchor = new THREE.Group();

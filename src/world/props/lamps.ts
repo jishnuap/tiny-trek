@@ -4,6 +4,8 @@
  * soft halo that gently breathes.
  */
 import * as THREE from 'three';
+import { Bag, painted } from './kit';
+import { addCap, addStem } from './mushrooms';
 
 export interface Lamp {
   readonly object: THREE.Group;
@@ -85,27 +87,19 @@ function lamp(
 
 /** A small round mushroom whose cap glows. About 1.6 tall. */
 export function makeMushroomLamp(): Lamp {
-  const stalk = new THREE.Mesh(
-    new THREE.CylinderGeometry(0.16, 0.24, 1.1, 12),
-    new THREE.MeshStandardMaterial({ color: '#efe3c8', roughness: 0.8 }),
-  );
-  stalk.position.y = 0.55;
-  stalk.castShadow = true;
-  const capMat = new THREE.MeshStandardMaterial({ color: '#d8a24a', roughness: 0.55 });
-  const cap = new THREE.Mesh(
-    new THREE.SphereGeometry(0.55, 20, 12, 0, Math.PI * 2, 0, Math.PI / 2),
+  const shape = { radius: 0.62, height: 1.5, style: 'tan', seed: 9, detail: 0.6 } as const;
+  const stem = new Bag();
+  addStem(stem, shape);
+  const top = new Bag();
+  addCap(top, shape);
+  const capMat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.5 });
+  return lamp(
+    [stem.mesh(painted, 'lamp-stem'), top.mesh(capMat, 'lamp-cap')],
     capMat,
+    new THREE.Vector3(0, 1.3, 0),
+    2.6,
+    '#ffc35a',
   );
-  cap.scale.y = 0.75;
-  cap.position.y = 1.05;
-  cap.castShadow = true;
-  const under = new THREE.Mesh(
-    new THREE.CircleGeometry(0.55, 20),
-    new THREE.MeshStandardMaterial({ color: '#c9b28a', roughness: 0.9 }),
-  );
-  under.rotation.x = Math.PI / 2;
-  under.position.y = 1.05;
-  return lamp([stalk, cap, under], capMat, new THREE.Vector3(0, 1.25, 0), 2.6, '#ffc35a');
 }
 
 /** A bell flower on a curved stem with a glowing bulb inside. About 1.9 tall. */

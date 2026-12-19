@@ -67,7 +67,7 @@ export async function startGame(canvas: HTMLCanvasElement): Promise<void> {
   const physics = await Physics.create();
   scene.add(createTerrain(physics, textures));
   scene.add(createWater());
-  const graybox = buildGraybox(physics);
+  const graybox = buildGraybox(physics, textures);
   scene.add(graybox.group);
   const stream = createStreamArt(textures);
   scene.add(stream.group);
@@ -235,6 +235,7 @@ export async function startGame(canvas: HTMLCanvasElement): Promise<void> {
     grassUniforms.uTime.value = time;
     atmosphereUniforms.uTime.value = time;
     stream.update(time, activeCamera);
+    graybox.handles.cullFar(activeCamera);
     carpet.update(activeCamera);
     const c = grassUniforms.uCenter.value;
     atmosphereUniforms.uCenter.value.set(c.x, 0, c.y);

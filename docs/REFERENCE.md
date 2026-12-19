@@ -4,20 +4,25 @@ A map for changing things later. The plan and the reasons behind it are in [PLAN
 
 ## Change this, edit that
 
-| To change                                     | Edit                                                                      |
-| --------------------------------------------- | ------------------------------------------------------------------------- |
-| What a critter says, hints                    | `src/content/npcs.ts` (3 bubbles and 12 words at most)                    |
-| Quests: order, goals, rewards                 | `src/content/quests.ts`                                                   |
-| Where stars, items, lamps and dark places are | `src/content/world.ts`                                                    |
-| Where critters stand                          | `src/content/critters.ts`                                                 |
-| Treehouse decorations                         | `src/content/decor.ts`, models in `src/world/props/decor.ts`              |
-| The land: hills, stream, path, pots           | `src/world/layout.ts` (tests check every jump still works)                |
-| Running and jumping                           | `src/player/tuning.ts`                                                    |
-| Light and colour through the day              | `src/render/timeOfDay.ts`                                                 |
-| The finale                                    | `src/systems/finale.ts`                                                   |
-| Which sound plays when                        | `src/audio/director.ts`; files and credits: `assets-src/audio/SOURCES.md` |
-| Pause menu, settings                          | `src/ui/pauseMenu.ts`, `src/core/settings.ts`                             |
-| Picture quality steps                         | `src/core/adaptive.ts`                                                    |
+| To change                                     | Edit                                                                                   |
+| --------------------------------------------- | -------------------------------------------------------------------------------------- |
+| What a critter says, hints                    | `src/content/npcs.ts` (3 bubbles and 12 words at most)                                 |
+| Quests: order, goals, rewards                 | `src/content/quests.ts`                                                                |
+| Where stars, items, lamps and dark places are | `src/content/world.ts`                                                                 |
+| Where critters stand                          | `src/content/critters.ts`                                                              |
+| Treehouse decorations                         | `src/content/decor.ts`, models in `src/world/props/decor.ts`                           |
+| The land: hills, stream, path, pots           | `src/world/layout.ts` (tests check every jump still works)                             |
+| How the treehouse, dark hollow, pots look     | `src/world/areas/treehouse.ts`, `src/world/areas/hollow.ts`                            |
+| Mushrooms, hill walls, fence, wings, cocoon   | `mushrooms.ts`, `cliffs.ts`, `fence.ts`, `wings.ts`, `cocoon.ts` in `src/world/props/` |
+| The party table and cake                      | `src/world/props/party.ts`                                                             |
+| Clementine the butterfly                      | `src/world/critters/butterfly.ts`                                                      |
+| What she bumps into (invisible shapes)        | `src/world/graybox.ts`; the looks are separate, so keep the two in step                |
+| Running and jumping                           | `src/player/tuning.ts`                                                                 |
+| Light and colour through the day              | `src/render/timeOfDay.ts`                                                              |
+| The finale                                    | `src/systems/finale.ts`                                                                |
+| Which sound plays when                        | `src/audio/director.ts`; files and credits: `assets-src/audio/SOURCES.md`              |
+| Pause menu, settings                          | `src/ui/pauseMenu.ts`, `src/core/settings.ts`                                          |
+| Picture quality steps                         | `src/core/adaptive.ts`                                                                 |
 
 Moving an item that old saves may still remember in its old place: give it `oldHome` (see
 `plank3`).
@@ -44,7 +49,7 @@ The large desktop textures are not stored; offline, a desktop uses the small one
 
 150 draw calls, 600k triangles, pixel ratio 1.5. Still scenery is baked together by `mergeStatic`
 (`src/world/props/merge.ts`): anything that moves or is switched on and off later must be passed
-in `keep`. `?debug` shows frame rate, draw calls and triangles.
+in `keep`. Fine detail is left out when far away (`cullFar` in `src/world/graybox.ts`). `?debug` shows frame rate, draw calls and triangles.
 
 ## Testing without playing
 
